@@ -1,7 +1,7 @@
 # Ramp Architecture
 
 **Status:** Clean intelligence rewrite in progress (RID-05)
-**Branch:** `feat/implementation-relations`
+**Implementation baseline:** `feat/krt-05-hybrid-answerability` (KRT-05 deferred; awaiting integration into `feat/krt-05-evaluation` and then `feat/ramp`)
 **Last updated:** 2026-11-14
 
 Product contract: `docs/product/ramp-prd.md`.
@@ -127,4 +127,4 @@ Working infrastructure—Supabase, ingestion, progress persistence, API routes, 
 
 The route/handler/direct-operation evidence work has progressed beyond the initial import-only model, but the composed evidence remains read-only and unintegrated into the production planner/index. RID-09 still requires local verification and human usefulness evaluation. Do not describe the current candidates as verified runtime workflows.
 
-The next platform milestone is KRT (Knowledge Reliability & Trust), specified in `docs/development/milestones/2026-11-14-knowledge-reliability.md`. It is intentionally scheduled after `feat/implementation-relations` is merged into `feat/ramp`; no KRT implementation belongs on the current branch.
+The KRT workstream is specified in `docs/development/milestones/2026-11-14-knowledge-reliability.md`. KRT-00 remains the P0 release gate: its tenant-isolation migration is authored but not deployed, and the active database remains unsafe for multi-tenant customer data. KRT-05 is explicitly deferred, not accepted. The current branch contains the KRT-05 implementation and additive code-symbol schema migrations; the next code integration is `feat/krt-05-hybrid-answerability` → `feat/krt-05-evaluation` → `feat/ramp`. After the tenant-isolation gate, prioritize a real engineer Ramp pilot rather than another retrieval milestone.
