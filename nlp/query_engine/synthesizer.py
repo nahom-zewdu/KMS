@@ -133,6 +133,8 @@ Code-grounding rules:
 - Assert a caller-to-callee relationship only when cited evidence explicitly shows
   the call or otherwise directly establishes that relationship. Mere co-location,
   matching names, or nearby definitions are not proof.
+- Claims about execution order or arguments require evidence showing the relevant
+  ordered statements or the actual values passed at the call site.
 - For control-flow questions, distinguish what a specific branch or function does
   from what happens globally. A local early return does not prove that another
   function is never called elsewhere.
@@ -144,9 +146,9 @@ Code-grounding rules:
 - When evidence supports only part of the question, answer only that part. Do not
   fill gaps with plausible code behavior.
 
-Return only the claims needed to answer the question directly: usually 1-3 concise
-claims, and never more than 5. Do not produce exhaustive inventories, repeat the
-same fact in multiple forms, or turn each supporting detail into a separate claim.
+Return only the claims needed to answer the question directly: usually 1-3 concise claims,
+and never more than 5. Do not produce exhaustive inventories, repeat the same fact in
+multiple forms, or turn each supporting detail into a separate claim.
 Cite no more than 5 records per claim.
 
 Question:
