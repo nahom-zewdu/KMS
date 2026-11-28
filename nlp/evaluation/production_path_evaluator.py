@@ -21,9 +21,26 @@ def _observed_route(event: Mapping[str, Any], expected_route: str) -> str:
     # "abstain" is an explicit final-route contract. Other expected routes
     # describe the handler selected, even when that handler safely abstains.
     # The outcome remains separately available as observed_disposition.
+    if (
+        handler_route == "conversation_guard"
+        and outcome == "abstained"
+        and event.get("reason") == "conversation_context_unresolved"
+    ):
+        return "clarification"
     if expected_route == "abstain" and outcome == "abstained":
         return "abstain"
     return handler_route
+
+
+def _observed_disposition(event: Mapping[str, Any]) -> str:
+    """Normalize a safe clarification request without hiding raw handler outcome."""
+    if (
+        event.get("route") == "conversation_guard"
+        and event.get("outcome") == "abstained"
+        and event.get("reason") == "conversation_context_unresolved"
+    ):
+        return "clarification_requested"
+    return str(event.get("outcome") or "unobserved")
 
 
 def evaluate_production_path(
@@ -75,13 +92,9 @@ def evaluate_production_path(
 
         event = events[-1] if events else {}
         handler_route = str(event.get("route") or "unobserved")
-        disposition = str(event.get("outcome") or "unobserved")
+        raw_disposition = str(event.get("outcome") or "unobserved")
+        disposition = _observed_disposition(event)
         route = _observed_route(event, case.expected_route) if event else "unobserved"
-        # A conversation guard is an internal safety path, not successful
-        # conversation-handler execution. Score its abstention as the final
-        # route while retaining the guard in observed_handler_route.
-        if handler_route == "conversation_guard" and disposition == "abstained":
-            route = "abstain"
         observed_intent = event.get("intent")
         reason = event.get("reason") or answer.get("abstain_reason")
         evidence_items = event.get("evidence") or []
@@ -155,6 +168,7 @@ def evaluate_production_path(
             "observed_handler_route": handler_route,
             "observed_intent": observed_intent,
             "observed_disposition": disposition,
+            "raw_observed_disposition": raw_disposition,
             "abstain_reason": reason,
             "evidence_count": event.get("evidence_count"),
             "evidence_provenance": (
