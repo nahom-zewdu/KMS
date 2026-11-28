@@ -78,7 +78,7 @@ An `IMPORTS` edge (`A imports B`) is a structural dependency. It does not, by it
 | KRT-02 code intelligence | VERIFIED | Tree-sitter declarations and persisted SCIP occurrences; Python, Go, and TypeScript integrations exercised separately. See `docs/development/milestones/2026-11-22-krt-02-code-intelligence.md`. |
 | KRT-03 hybrid retrieval | VERIFIED — bounded deterministic retrieval foundation; semantic/fusion scope deferred | Task-aware routing, snapshot-scoped lexical source chunks, symbol lookup, SCIP occurrence retrieval, and Supabase tenant/snapshot integration are verified. Latest full NLP suite: **310 passed, 8 skipped, 6 warnings, 4 subtests passed**; router Supabase integration: **1 passed**. See the acceptance review in the KRT-03 design note. The original semantic-code-retrieval + RRF acceptance criteria were not implemented and are explicitly deferred; this milestone does not claim a complete semantic hybrid retriever. |
 | KRT-04 typed query planning and grounded synthesis | MERGED — PR #29 | Typed query planning, bounded evidence gathering, claim-level citation membership validation, and authenticated repository routing; semantic claim support remains unevaluated. |
-| KRT-05 evaluation and observability | IMPLEMENTED — acceptance review in progress | KRT-05.1–.4 verified. Latest production-path seed run: 22/24 cases passed; two contract/behavior failures remain. Zero provenance and citation-membership violations. Semantic claim support and production generalization remain unverified. See the 2026-11-28 checkpoint below. |
+| KRT-05 evaluation and observability | IMPLEMENTED — acceptance review in progress | Latest deterministic production-path report: 24/24 reviewed cases passed; zero execution errors, provenance violations, or citation-membership violations. Semantic synthesis and human claim-support review remain unverified. The opt-in live-synthesis path is implemented but awaits local execution. |
 | Reliability Batch 1 | ACCEPTED | Tenant/failure semantics hardened. Unchanged by this branch; not re-verified on 2026-09-21. |
 | Reliability Batch 2 | ACCEPTED | Redis pending-message recovery/ACK semantics hardened. Not re-verified on 2026-09-21. |
 | Reliability Batch 3 | ACCEPTED | Durable codebase-analysis lifecycle and failure propagation. Not re-verified on 2026-09-21. |
@@ -1121,3 +1121,19 @@ The v3 production-path report passes all 24 reviewed cases with zero execution e
 The production-path evaluator now preserves generated claim text, claim IDs, and cited evidence IDs in each outcome so independent reviewers can inspect the actual claim-to-evidence mapping. A focused regression test covers this capture. The claim-review fixture remains intentionally empty until real report claims and their corresponding evidence content are inspected and human judgments are recorded. No semantic-support score may be inferred from citation membership or generated automatically.
 
 **Next:** pull the claim-capture change, rerun focused/full tests and regenerate v4 report; inspect actual claim/evidence pairs; annotate reviewed judgments with reviewer/date/rationale; summarize semantic support separately. Do not mark KRT-05 fully accepted until this review is complete.
+
+
+### KRT-05 live grounded-synthesis evaluation path — 2026-11-28
+
+**Status:** IMPLEMENTED — local verification and live run pending.
+
+The deterministic production-path integration test remains the reproducible routing/provenance regression gate and continues to use its deterministic synthesizer by default. It now supports an explicit opt-in live synthesis mode via `KRT05_LIVE_SYNTHESIS=1`, which invokes the actual `reasoning_synthesize_grounded` implementation for the same reviewed 24-case fixture. In this mode, QueryEngine's outcome observer includes exact evidence content only when constructed with `capture_evidence_content=True`; this option defaults to false and normal telemetry remains content-free.
+
+The opt-in report is a local sensitive artifact: it contains generated claims and source evidence text. Do not commit it or upload it to shared storage without an explicit data-handling review. The existing LLM run-capture mechanism remains separately opt-in via `KMS_LLM_RUN_CAPTURE_PATH`; it records hashes and metadata, not raw prompts/responses. Set a meaningful `KMS_LLM_PROMPT_VERSION` for reproducibility.
+
+Implementation commits are separated by file:
+- `7881898` — opt-in evidence content in QueryEngine outcome observation.
+- `c69c4fa` — tests proving evidence content is absent by default and present only with opt-in.
+- `db9339d` — opt-in live grounded-synthesis integration path.
+
+Local verification must first run the focused test suite with the default environment (no live provider calls). Then run the same integration test with `KRT05_LIVE_SYNTHESIS=1`, a configured Groq API key, and an explicit local report path. The live report still sets semantic claim support to `not_evaluated`: a human must inspect every generated claim alongside its exact cited evidence and complete the annotation artifact. A model-generated answer is not a human quality label.
