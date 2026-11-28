@@ -273,17 +273,16 @@ class DescriptiveSymbolCandidateRetriever:
             )
         )
         context_tokens = cls._tokens(context)
-        path_tokens = cls._tokens(str(declaration.get("file_path") or ""))
         matched: list[str] = []
         score = 0
         for term in query_terms:
             if cls._matches(term, name_tokens):
                 matched.append(term)
-                score += 5 if cls._action_like(term) else 2
+                # A declaration's own name is stronger target evidence than
+                # words in its body or file path. Give every name match equal
+                # weight; grammatical suffixes should not change target intent.
+                score += 5
             elif cls._matches(term, context_tokens):
-                matched.append(term)
-                score += 1
-            elif cls._matches(term, path_tokens):
                 matched.append(term)
                 score += 1
         # Callable declarations are the useful default for operation-oriented
