@@ -556,10 +556,11 @@ def test_reviewed_krt05_cases_produce_offline_production_path_report(tmp_path):
     assert by_id["seed-ambiguous-repository"]["abstain_reason"] == (
         "repository_scope_multiple_active_repositories"
     )
-    assert by_id["seed-followup-context"]["observed_route"] == "abstain"
+    assert by_id["seed-followup-context"]["observed_route"] == "clarification"
     assert by_id["seed-followup-context"]["observed_handler_route"] == "conversation_guard"
-    assert by_id["seed-followup-context"]["observed_disposition"] == "abstained"
-    assert "route_mismatch" in by_id["seed-followup-context"]["failures"]
+    assert by_id["seed-followup-context"]["observed_disposition"] == "clarification_requested"
+    assert by_id["seed-followup-context"]["raw_observed_disposition"] == "abstained"
+    assert "route_mismatch" not in by_id["seed-followup-context"]["failures"]
     assert database.rpc_calls == 0
     assert database.write_attempts == 0
     assert forbidden_calls == {"adaptive_retrieval": 0, "legacy_synthesis": 0}
