@@ -490,6 +490,8 @@ def test_reviewed_krt05_cases_produce_offline_production_path_report(tmp_path):
         def setex(self, *_args):
             return None
 
+    live_synthesis = os.getenv("KRT05_LIVE_SYNTHESIS") == "1"
+
     def deterministic_synthesizer(_question, evidence):
         first = evidence[0]
         return {
@@ -500,6 +502,12 @@ def test_reviewed_krt05_cases_produce_offline_production_path_report(tmp_path):
                 "evidence_ids": [first.evidence_id],
             }],
         }
+
+    if live_synthesis:
+        from query_engine.synthesizer import reasoning_synthesize_grounded
+        planned_synthesizer = reasoning_synthesize_grounded
+    else:
+        planned_synthesizer = deterministic_synthesizer
 
     forbidden_calls = {"adaptive_retrieval": 0, "legacy_synthesis": 0}
 
@@ -512,9 +520,10 @@ def test_reviewed_krt05_cases_produce_offline_production_path_report(tmp_path):
             supabase=database,
             redis=OfflineRedis(),
             outcome_observer=observer,
-            planned_synthesizer=deterministic_synthesizer,
+            planned_synthesizer=planned_synthesizer,
             legacy_synthesizer=forbidden_fallback,
             offline_evaluation=True,
+            capture_evidence_content=live_synthesis,
         )
 
         def forbidden_adaptive_retrieval(*_args, **_kwargs):
@@ -534,7 +543,10 @@ def test_reviewed_krt05_cases_produce_offline_production_path_report(tmp_path):
         dataset,
         engine_factory,
         commit=commit,
-        environment="offline-multi-repository-fixture",
+        environment=(
+            "live-grounded-synthesis-multi-repository-fixture"
+            if live_synthesis else "offline-multi-repository-fixture"
+        ),
     )
     report_path = os.getenv("KRT05_REPORT_PATH")
     if report_path:
@@ -568,3 +580,9 @@ def test_reviewed_krt05_cases_produce_offline_production_path_report(tmp_path):
         report["summary"]["failed_cases"] == 0
     )
     assert report["semantic_claim_support"]["status"] == "not_evaluated"
+    if live_synthesis:
+        assert all(
+            "content" in evidence
+            for outcome in report["outcomes"]
+            for evidence in outcome["evidence_items"]
+        )
