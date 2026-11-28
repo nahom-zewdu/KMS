@@ -1171,3 +1171,14 @@ The KRT-00 tenant-isolation migration remains **NOT APPLIED**. Its expanded disp
 5. Move to the Ramp engineer pilot: validate whether an engineer unfamiliar with a repository can understand its architecture, inspect the right files, and identify a safe first contribution.
 
 Do not describe the current live database as tenant-safe or the product as production-ready until KRT-00 is deployed and verified.
+
+
+### Integration PR opened — 2026-11-29
+
+**Backend integration:** [PR #30 — integrate KRT-05 evaluation and code intelligence](https://github.com/nahom-zewdu/KMS/pull/30), from `feat/krt-05-hybrid-answerability` into `feat/krt-05-evaluation`. The source branch is 108 commits ahead and 0 behind its target. The PR is open and non-draft. GitHub initially reported `mergeable=false` and no commit status checks were present at verification time; do not merge until GitHub recalculates mergeability and the required review/checks are satisfied.
+
+The active Supabase migration history now matches repository filenames:
+- `20261128230040_add_code_symbol_persistence.sql`
+- `20261128230046_add_code_symbol_name_spans.sql`
+
+Frontend documentation on `feat/ramp` was refreshed to use the Next.js 16 `proxy.ts` convention and a 2026-11-29 reconciliation snapshot. The Next.js dependency/lockfile upgrade is still outstanding; no incomplete lockfile edit was made.
