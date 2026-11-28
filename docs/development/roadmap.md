@@ -6,8 +6,8 @@
 > Current Ramp runtime: `docs/architecture/ramp.md`.
 > Scoring spec vs implemented subset: `docs/product/ramp-candidate-scoring.md`.
 
-**Last updated:** 2026-11-26
-**Current branch:** `feat/krt-05-evaluation`
+**Last updated:** 2026-11-28
+**Current branch:** `feat/krt-05-hybrid-answerability`
 **Current milestone:** KRT-05 acceptance review
 **Current objective:** Close KRT-05 with an evidence-based acceptance review; preserve explicit limits where human-reviewed quality labels and production telemetry are absent.
 
@@ -78,7 +78,7 @@ An `IMPORTS` edge (`A imports B`) is a structural dependency. It does not, by it
 | KRT-02 code intelligence | VERIFIED | Tree-sitter declarations and persisted SCIP occurrences; Python, Go, and TypeScript integrations exercised separately. See `docs/development/milestones/2026-11-22-krt-02-code-intelligence.md`. |
 | KRT-03 hybrid retrieval | VERIFIED — bounded deterministic retrieval foundation; semantic/fusion scope deferred | Task-aware routing, snapshot-scoped lexical source chunks, symbol lookup, SCIP occurrence retrieval, and Supabase tenant/snapshot integration are verified. Latest full NLP suite: **310 passed, 8 skipped, 6 warnings, 4 subtests passed**; router Supabase integration: **1 passed**. See the acceptance review in the KRT-03 design note. The original semantic-code-retrieval + RRF acceptance criteria were not implemented and are explicitly deferred; this milestone does not claim a complete semantic hybrid retriever. |
 | KRT-04 typed query planning and grounded synthesis | MERGED — PR #29 | Typed query planning, bounded evidence gathering, claim-level citation membership validation, and authenticated repository routing; semantic claim support remains unevaluated. |
-| KRT-05 evaluation and observability | IMPLEMENTED — pending acceptance review | KRT-05.1–.4 verified by local NLP and API test suites. Human-reviewed claim labels remain empty; no live quality claim or production telemetry claim. See the KRT-05 design note for exact limits. |
+| KRT-05 evaluation and observability | IMPLEMENTED — acceptance review in progress | KRT-05.1–.4 verified. Latest production-path seed run: 22/24 cases passed; two contract/behavior failures remain. Zero provenance and citation-membership violations. Semantic claim support and production generalization remain unverified. See the 2026-11-28 checkpoint below. |
 | Reliability Batch 1 | ACCEPTED | Tenant/failure semantics hardened. Unchanged by this branch; not re-verified on 2026-09-21. |
 | Reliability Batch 2 | ACCEPTED | Redis pending-message recovery/ACK semantics hardened. Not re-verified on 2026-09-21. |
 | Reliability Batch 3 | ACCEPTED | Durable codebase-analysis lifecycle and failure propagation. Not re-verified on 2026-09-21. |
@@ -1067,3 +1067,37 @@ A code review found a false-pass condition for no-evidence cases: abstention alo
 ### Evaluation report reproducibility — 2026-11-26
 
 The offline planned-query report now includes a SHA-256 fingerprint of the exact retrieval-label fixture bytes, alongside the benchmark dataset fingerprint. This makes a report identify both the reviewed case set and the retrieval ground-truth artifact used to score evidence recall. Regression coverage asserts that the fingerprint is emitted. Pending local verification.
+
+
+## KRT-05 production-path acceptance checkpoint — 2026-11-28
+
+**Branch:** `feat/krt-05-hybrid-answerability`  
+**Status:** IMPLEMENTED — acceptance review in progress; not ACCEPTED  
+**Latest evaluated source commit:** `d750ffdadd816958ac75581979eef1fcee5532f6`  
+**Report:** `nlp/artifacts/evaluation/krt05-production-path-with-scip-v1.json`
+
+### Verified evidence
+
+- Production-path offline evaluation executed all **24/24 reviewed seed cases** with **22 passed / 2 failed (91.7%)** and zero execution errors.
+- **Zero evidence-provenance violations** and **zero citation-membership violations** were reported.
+- The report is synthetic/offline evidence only. It does not establish production generalization, semantic claim support, live database/RLS behavior, or production telemetry quality.
+- User-reported local verification at the evaluated revision: focused KRT-05/query-engine suite **76 passed**; full NLP suite **524 passed, 8 skipped, 6 warnings, 4 subtests passed**.
+- The branch's SCIP diagnostic independently indexed the exact `mini_repo_v2` fixture and emitted the expected `calculate_subtotal()` reference from `billing/invoice.py` line 14. This establishes that SCIP can produce the call-site occurrence; it does **not yet identify which downstream stage drops it**.
+
+### Remaining acceptance blockers
+
+1. **`seed-call-04` — false abstention.** The plan resolves a symbol, but evidence gathering returns `call_sites_not_found`. The independent SCIP run shows the expected reference exists. Trace the exact resolved SCIP symbol and persisted/query-returned occurrence through `ScipOccurrenceRetriever` and `BoundedEvidenceGatherer`. Do not loosen exact symbol identity, source revision, snapshot, or tenant checks.
+2. **`seed-followup-context` — route-contract mismatch.** The reviewed seed expects `conversation_handler`; the observed path is `conversation_guard` followed by abstention (`conversation_context_unresolved`). Decide explicitly whether the supported contract is a clarification response or a real context/reference-resolving handler. Do not count a guard as a handler and do not weaken fail-closed behavior merely to improve the score.
+3. **Semantic claim support remains unreviewed.** The claim-review annotation fixture is empty. Citation membership is not entailment.
+4. **Human usefulness and production behavior remain unverified.** The 24-case synthetic seed is a regression smoke set, not a representative quality benchmark.
+
+### Next execution sequence
+
+1. Reconcile the local checkout with the current GitHub branch before further debugging.
+2. Instrument the call-site path at the resolution, retriever, and evidence-candidate boundaries; identify the first point where the expected occurrence disappears.
+3. Add a focused regression test for the actual defect. Keep implementation and test changes in separate one-file commits.
+4. Resolve the follow-up contract through an explicit product decision and reviewed/versioned fixture change or a real supported handler.
+5. Re-run focused tests, the full NLP suite, and the versioned production-path report. Preserve prior report artifacts and their source commit identifiers.
+6. Complete independent generated-claim/evidence review before making a semantic-quality acceptance claim.
+
+**Merge gate:** no consolidated KRT-05 PR or merge until the two observed failures have explicit, tested resolutions and the remaining acceptance limits are accurately documented.
