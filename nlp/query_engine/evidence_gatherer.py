@@ -210,10 +210,11 @@ class BoundedEvidenceGatherer:
                 "call_sites_not_found",
             )
 
+        source_terms = list(dict.fromkeys([symbol_name, *plan.terms]))[:20]
         source_rows = self.source_chunks.retrieve(
             company_id=plan.scope.company_id,
             repository_id=repository_id,
-            terms=[symbol_name],
+            terms=source_terms,
         )
         valid_chunks = [
             item for item in source_rows
