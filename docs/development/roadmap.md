@@ -1112,3 +1112,12 @@ The reviewed `seed-followup-context` case now expects a distinct `clarification`
 This is not a successful conversation-reference resolution and must not be described as `conversation_handler`. The guard remains fail-closed, returns no evidence, and must not fall through to unrelated retrieval. The benchmark dataset version is bumped to 1.1.0 to record the route-contract change; its reviewed case rationale records the decision. Implementation, evaluator, fixture, and tests are committed separately by file.
 
 **Remaining KRT-05 work:** run the focused evaluator/production integration tests and full NLP suite; regenerate the production-path report against the current commit; independently review semantic claim support; then assess the full acceptance gates. This contract change alone does not accept KRT-05.
+
+
+### KRT-05 semantic review preparation — 2026-11-28
+
+The v3 production-path report passes all 24 reviewed cases with zero execution errors, evidence-provenance violations, or citation-membership violations. This establishes deterministic routing and evidence-reference integrity only; it does not establish semantic claim support.
+
+The production-path evaluator now preserves generated claim text, claim IDs, and cited evidence IDs in each outcome so independent reviewers can inspect the actual claim-to-evidence mapping. A focused regression test covers this capture. The claim-review fixture remains intentionally empty until real report claims and their corresponding evidence content are inspected and human judgments are recorded. No semantic-support score may be inferred from citation membership or generated automatically.
+
+**Next:** pull the claim-capture change, rerun focused/full tests and regenerate v4 report; inspect actual claim/evidence pairs; annotate reviewed judgments with reviewer/date/rationale; summarize semantic support separately. Do not mark KRT-05 fully accepted until this review is complete.
