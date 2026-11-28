@@ -273,7 +273,7 @@ class DescriptiveSymbolCandidateRetriever:
         if plan.intent is not QueryIntent.CALL_SITE_NAVIGATION:
             return terms
         target_phrase = re.split(
-            r"\\b(?:before|from|after)\\b",
+            r"\b(?:before|from|after)\b",
             plan.query.casefold(),
             maxsplit=1,
         )[0]
