@@ -288,3 +288,69 @@ def test_normalization_query_expands_terms_for_literal_chunk_retrieval():
     assert chunks.calls[0]["terms"] == [
         "sku", "normalization", "normalize",
     ]
+
+
+def test_call_site_target_prefers_alternative_recommendation_operation():
+    source = (
+        "def normalize_sku(sku):\\n"
+        '    """Normalize product identifiers for matching."""\\n'
+        "    return sku.strip().upper()\\n"
+        "\\n"
+        "def recommend_alternatives(catalog, sku):\\n"
+        '    """Recommend other available products."""\\n'
+        "    normalized = normalize_sku(sku)\\n"
+        "    return catalog.find_alternatives(normalized)\\n"
+    )
+    chunks = _Chunks([_chunk("catalog/search.py", source, 1, 8)])
+    symbols = _Symbols({
+        "catalog/search.py": [
+            _row("normalize_sku", "normalize_sku", "catalog/search.py", 1, 3),
+            _row("recommend_alternatives", "recommend_alternatives",
+                 "catalog/search.py", 5, 8),
+        ]
+    })
+    retriever = DescriptiveSymbolCandidateRetriever(
+        source_chunks=chunks, symbols=symbols,
+    )
+
+    result = retriever.discover(_plan(
+        "Where are alternative product recommendations normalized?",
+        ["alternative", "product", "recommendations", "normalized"],
+        QueryIntent.CALL_SITE_NAVIGATION,
+    ))
+
+    assert result.discovered
+    assert result.selected.declaration["name"] == "recommend_alternatives"
+
+
+def test_call_site_target_prefers_tax_calculator_over_subtotal_calculator():
+    source = (
+        "def calculate_subtotal(items):\\n"
+        '    """Sum item prices before tax."""\\n'
+        '    return sum(item["price"] * item["quantity"] for item in items)\\n'
+        "\\n"
+        "def calculate_tax(subtotal, rate):\\n"
+        '    """Calculate tax for an invoice subtotal."""\\n'
+        "    return round(subtotal * rate)\\n"
+    )
+    chunks = _Chunks([_chunk("billing/invoice.py", source, 1, 6)])
+    symbols = _Symbols({
+        "billing/invoice.py": [
+            _row("calculate_subtotal", "calculate_subtotal",
+                 "billing/invoice.py", 1, 3),
+            _row("calculate_tax", "calculate_tax",
+                 "billing/invoice.py", 5, 6),
+        ]
+    })
+    retriever = DescriptiveSymbolCandidateRetriever(
+        source_chunks=chunks, symbols=symbols,
+    )
+
+    result = retriever.discover(_plan(
+        "Where does invoice construction calculate tax from the subtotal?",
+        ["invoice", "construction", "calculate", "tax", "subtotal"],
+        QueryIntent.CALL_SITE_NAVIGATION,
+    ))
+
+    assert result.discovered
+    assert result.selected.declaration["name"] == "calculate_tax"
