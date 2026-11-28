@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "dataset_id": "kms-krt05-end-to-end-seed",
-  "dataset_version": "1.0.0",
+  "dataset_version": "1.1.0",
   "description": "Human-reviewed KRT-05 end-to-end evaluation seed. Cases are eligible for deterministic evaluation; semantic claim support still requires separate human annotation.",
   "retrieval_fixture": "tests/fixtures/retrieval/retrieval_tasks_v1.json",
   "default_scope": {
@@ -637,7 +637,7 @@
         "source_revision": "benchmark-revision-v1"
       },
       "answerability": "partially_answerable",
-      "expected_route": "conversation_handler",
+      "expected_route": "clarification",
       "evidence": [],
       "required_facts": [
         "Resolve only against an explicit prior conversation reference or ask for clarification."
@@ -647,7 +647,7 @@
       "review_status": "reviewed",
       "reviewer": "Nahom",
       "reviewed_on": "2026-11-26",
-      "rationale": "Draft conversation-control case; requires a preceding turn to be included in the final harness. Human review by Nahom confirmed the case question, scope, answerability, expected route, evidence mapping, and required/forbidden facts.",
+      "rationale": "Reviewed contract decision on 2026-11-28: the engine does not resolve the supplied reference, so a safe clarification request is scored as the distinct clarification route, not as a successful conversation_handler or generic abstention. The guard must continue to fail closed and must not retrieve unrelated evidence.",
       "conversation_history": [
         {
           "role": "user",
