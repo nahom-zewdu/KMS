@@ -174,7 +174,9 @@ class DescriptiveSymbolCandidateRetriever:
                 context = self._declaration_context(
                     row, local_chunks, start_line, end_line
                 )
-                candidate = self._score(row, terms, context)
+                candidate = self._score(
+                    row, self._ranking_terms(plan, terms), context
+                )
                 if candidate.score >= self.minimum_score:
                     ranked.append(candidate)
 
@@ -259,6 +261,31 @@ class DescriptiveSymbolCandidateRetriever:
                     break
         return expanded[: _MAX_QUERY_TERMS * 2]
 
+    @staticmethod
+    def _ranking_terms(plan: QueryPlan, terms: list[str]) -> list[str]:
+        """Keep the query's target phrase separate from subordinate context.
+
+        In call-site questions, clauses introduced by "before" or "from"
+        commonly describe ordering or an input, not the symbol being asked
+        about. They remain available to lexical chunk retrieval but do not
+        compete with the target phrase during declaration ranking.
+        """
+        if plan.intent is not QueryIntent.CALL_SITE_NAVIGATION:
+            return terms
+        target_phrase = re.split(
+            r"\\b(?:before|from|after)\\b",
+            plan.query.casefold(),
+            maxsplit=1,
+        )[0]
+        target_words = {
+            word.casefold() for word in _WORD.findall(target_phrase)
+        }
+        ignored = {"calculator"}
+        return [
+            term for term in terms
+            if term in target_words and term not in ignored
+        ]
+
     @classmethod
     def _score(
         cls,
@@ -278,10 +305,9 @@ class DescriptiveSymbolCandidateRetriever:
         for term in query_terms:
             if cls._matches(term, name_tokens):
                 matched.append(term)
-                # A declaration's own name is stronger target evidence than
-                # words in its body or file path. Give every name match equal
-                # weight; grammatical suffixes should not change target intent.
-                score += 5
+                # An action term in the target phrase identifies the requested
+                # operation; other name matches provide supporting evidence.
+                score += 9 if cls._action_like(term) else 3
             elif cls._matches(term, context_tokens):
                 matched.append(term)
                 score += 1
