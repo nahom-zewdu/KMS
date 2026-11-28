@@ -41,7 +41,7 @@ def _make_engine():
 def test_query_with_no_ramp_context_uses_content_question_and_keeps_behavior():
     engine = _make_engine()
     original_classifier = core_module.classify_query
-    core_module.classify_query = Mock(return_value=SimpleNamespace(intent=QueryIntent.UNSUPPORTED))
+    core_module.classify_query = Mock(return_value=None)
     engine.cache.get = Mock(return_value=None)
 
     original = core_module.reasoning_synthesize
@@ -72,7 +72,7 @@ def test_query_with_no_ramp_context_uses_content_question_and_keeps_behavior():
 def test_query_with_ramp_context_uses_question_for_retrieval_but_passes_context_to_synthesis():
     engine = _make_engine()
     original_classifier = core_module.classify_query
-    core_module.classify_query = Mock(return_value=SimpleNamespace(intent=QueryIntent.UNSUPPORTED))
+    core_module.classify_query = Mock(return_value=None)
     original = core_module.reasoning_synthesize
     core_module.reasoning_synthesize = Mock(return_value={
         "answer": "Billing is handled here.",
@@ -106,7 +106,7 @@ def test_query_with_ramp_context_uses_question_for_retrieval_but_passes_context_
 def test_company_scope_is_preserved_and_ramp_context_does_not_become_company_evidence():
     engine = _make_engine()
     original_classifier = core_module.classify_query
-    core_module.classify_query = Mock(return_value=SimpleNamespace(intent=QueryIntent.UNSUPPORTED))
+    core_module.classify_query = Mock(return_value=None)
     original = core_module.reasoning_synthesize
     captured = {}
 
@@ -158,6 +158,8 @@ def test_cache_key_changes_for_materially_different_ramp_contexts():
 
 def test_short_acknowledgement_resolves_to_previous_user_question():
     engine = _make_engine()
+    original_classifier = core_module.classify_query
+    core_module.classify_query = Mock(return_value=None)
     original_synth = core_module.reasoning_synthesize
     original_structured = core_module.answer_structured_question
     core_module.answer_structured_question = Mock(return_value=None)
@@ -188,6 +190,7 @@ def test_short_acknowledgement_resolves_to_previous_user_question():
             "Can you tell me anything about those files?", company_id="company-123"
         )
     finally:
+        core_module.classify_query = original_classifier
         core_module.reasoning_synthesize = original_synth
         core_module.answer_structured_question = original_structured
 
@@ -208,6 +211,29 @@ def test_ambiguous_what_followup_does_not_query_unrelated_evidence():
     engine.retriever.retrieve.assert_not_called()
 
 
+def test_followup_with_reference_fails_closed_until_context_resolver_exists():
+    engine = _make_engine()
+    result = engine.handle_query({
+        "record_id": "q-followup-reference",
+        "company_id": "company-123",
+        "content": "And where is that implemented?",
+        "payload": {
+            "question": "And where is that implemented?",
+            "conversation_history": [
+                {"role": "user", "content": "Explain the billing module."},
+                {"role": "assistant", "content": "The billing module calculates invoice totals."},
+            ],
+            "conversation_refs": ["seed-context-billing"],
+        },
+    })
+
+    payload = json.loads(result)
+    assert payload["abstain_reason"] == "conversation_context_unresolved"
+    assert payload["sources"] == []
+    engine.retriever.retrieve.assert_not_called()
+    assert engine.redis.messages[0][0] == "query_results:q-followup-reference"
+
+
 def test_thank_you_followup_does_not_query_knowledge_graph():
     engine = _make_engine()
     result = engine.handle_query({
@@ -223,14 +249,16 @@ def test_thank_you_followup_does_not_query_knowledge_graph():
 
 
 
-def test_supported_code_query_uses_verified_repository_and_planned_executor():
+def test_supported_code_query_uses_verified_repository_and_planned_executor(caplog):
     engine = _make_engine()
     engine.repository_scope_resolver.resolve = Mock(return_value=SimpleNamespace(
         resolved=True, repository_id="repo-1", reason=None,
     ))
     engine.planned_executor.execute = Mock(return_value=SimpleNamespace(
         deferred=False,
+        reason=None,
         plan=SimpleNamespace(intent=QueryIntent.PASSAGE_RETRIEVAL),
+        evidence=(),
         answer={
             "answer": "The billing handler validates invoices.",
             "confidence": "high",
@@ -245,14 +273,20 @@ def test_supported_code_query_uses_verified_repository_and_planned_executor():
     core_module.retrieve_source_chunks = Mock(return_value=[])
     core_module.answer_structured_question = Mock(return_value=None)
     try:
-        result = engine.handle_query({
+        with caplog.at_level("INFO", logger="kms.core"):
+            result = engine.handle_query({
             "record_id": "q-planned",
             "company_id": "company-a",
             "repository": "acme/billing",
             "content": "Explain billing in billing/tax.py",
-        })
+            })
         payload = json.loads(result)
         assert payload["claims"][0]["evidence_ids"] == ["evidence-1"]
+        assert any(
+            "kms_query_outcome query_id=q-planned route=planned intent=passage_retrieval "
+            "outcome=answered reason=none evidence_count=0" in record.getMessage()
+            for record in caplog.records
+        )
         engine.repository_scope_resolver.resolve.assert_called_once_with(
             "company-a", repository_id="acme/billing",
         )
@@ -265,7 +299,7 @@ def test_supported_code_query_uses_verified_repository_and_planned_executor():
         core_module.answer_structured_question = original_structured
 
 
-def test_ambiguous_repository_scope_abstains_without_legacy_broad_retrieval():
+def test_ambiguous_repository_scope_abstains_without_legacy_broad_retrieval(caplog):
     engine = _make_engine()
     engine.repository_scope_resolver.resolve = Mock(return_value=SimpleNamespace(
         resolved=False, repository_id=None, reason="multiple_active_repositories",
@@ -276,13 +310,19 @@ def test_ambiguous_repository_scope_abstains_without_legacy_broad_retrieval():
     core_module.retrieve_source_chunks = Mock(return_value=[])
     core_module.answer_structured_question = Mock(return_value=None)
     try:
-        result = engine.handle_query({
+        with caplog.at_level("INFO", logger="kms.core"):
+            result = engine.handle_query({
             "record_id": "q-ambiguous-repo",
             "company_id": "company-a",
             "content": "Explain billing in billing/tax.py",
-        })
+            })
         payload = json.loads(result)
         assert payload["abstain_reason"] == "repository_scope_multiple_active_repositories"
+        assert any(
+            "kms_query_outcome query_id=q-ambiguous-repo route=planned outcome=abstained "
+            "reason=repository_scope_multiple_active_repositories evidence_count=0" in record.getMessage()
+            for record in caplog.records
+        )
         engine.planned_executor.execute.assert_not_called()
         engine.retriever.retrieve.assert_not_called()
     finally:

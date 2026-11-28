@@ -71,12 +71,12 @@ def reasoning_synthesize(
     return llm_infer(prompt, temperature=0.0, max_tokens=400) or ""
 
 
-
 def reasoning_synthesize_grounded(question, evidence):
     """Ask the model for bounded claim-level citations over supplied evidence.
 
-    The returned JSON is untrusted until passed through GroundedAnswerValidator.
-    Citation IDs are evidence_id values from the supplied candidates.
+    Short reference labels reduce transcription errors. They are mapped back to
+    canonical evidence IDs before the answer reaches GroundedAnswerValidator.
+    Unknown labels are preserved so the validator still rejects invented refs.
     """
     import json
 
@@ -91,9 +91,13 @@ def reasoning_synthesize_grounded(question, evidence):
     if not candidates:
         return ""
 
+    reference_to_evidence_id = {
+        f"E{index}": item.evidence_id
+        for index, item in enumerate(candidates, 1)
+    }
     context = [
         {
-            "evidence_id": item.evidence_id,
+            "ref": f"E{index}",
             "source": item.source,
             "record_id": item.record_id,
             "file_path": item.file_path,
@@ -101,7 +105,7 @@ def reasoning_synthesize_grounded(question, evidence):
             "end_line": item.end_line,
             "content": item.content[:12_000],
         }
-        for item in candidates
+        for index, item in enumerate(candidates, 1)
     ]
     prompt = f"""
 You are KMS, an engineering knowledge assistant. Answer the question using only
@@ -112,14 +116,40 @@ Return JSON only with this exact shape:
 {{
   "confidence": "high|medium|low",
   "claims": [
-    {{"text": "one concise factual claim", "evidence_ids": ["exact supplied evidence_id"]}}
+    {{"text": "one concise factual claim", "evidence_refs": ["E1"]}}
   ]
 }}
 
-Every factual claim must cite one or more exact evidence_id values from the supplied
-records. Never invent evidence IDs, files, people, behavior, or facts. If evidence is
-insufficient, return an empty claims array and confidence "low". Keep at most 12 claims
-and cite no more than 5 records per claim.
+Every factual claim must cite one or more exact ref labels from the supplied
+records. Use only labels such as E1, E2, and so on that appear in the evidence.
+Never invent refs, files, people, behavior, or facts. If evidence is insufficient,
+return an empty claims array and confidence "low".
+
+Code-grounding rules:
+- Preserve identifiers exactly as written in the evidence. Do not pluralize,
+  rename, normalize, or guess function, method, class, variable, or module names.
+- A symbol definition or occurrence proves that the symbol exists or is referenced;
+  it does not by itself prove which function calls it.
+- Assert a caller-to-callee relationship only when cited evidence explicitly shows
+  the call or otherwise directly establishes that relationship. Mere co-location,
+  matching names, or nearby definitions are not proof.
+- Claims about execution order or arguments require evidence showing the relevant
+  ordered statements or the actual values passed at the call site.
+- For control-flow questions, distinguish what a specific branch or function does
+  from what happens globally. A local early return does not prove that another
+  function is never called elsewhere.
+- Do not claim that a helper is called on a particular condition unless the cited
+  evidence shows that call on that condition. Helper existence is not call evidence.
+- For negative claims ("never", "does not call", "is not used"), require evidence
+  covering the relevant complete scope. If that scope is not present, omit the
+  negative claim and state only the narrower supported fact, or abstain.
+- When evidence supports only part of the question, answer only that part. Do not
+  fill gaps with plausible code behavior.
+
+Return only the claims needed to answer the question directly: usually 1-3 concise claims,
+and never more than 5. Do not produce exhaustive inventories, repeat the same fact in
+multiple forms, or turn each supporting detail into a separate claim.
+Cite no more than 5 records per claim.
 
 Question:
 {question[:4000]}
@@ -127,4 +157,22 @@ Question:
 Evidence records:
 {json.dumps(context, ensure_ascii=False)}
 """.strip()
-    return llm_infer(prompt, temperature=0.0, max_tokens=700) or ""
+    raw = llm_infer(prompt, temperature=0.0, max_tokens=700) or ""
+    try:
+        payload = json.loads(raw)
+    except (TypeError, ValueError):
+        return raw
+    if not isinstance(payload, dict) or not isinstance(payload.get("claims"), list):
+        return raw
+
+    for claim in payload["claims"]:
+        if not isinstance(claim, dict):
+            continue
+        refs = claim.pop("evidence_refs", None)
+        if isinstance(refs, list):
+            claim["evidence_ids"] = [
+                reference_to_evidence_id.get(ref, ref)
+                if isinstance(ref, str) else ref
+                for ref in refs
+            ]
+    return json.dumps(payload, ensure_ascii=False)

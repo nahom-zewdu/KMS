@@ -33,10 +33,10 @@ func (h *QueryHandler) HandleQuery(c *gin.Context) {
 	start := time.Now()
 
 	var req struct {
-		Question  string `json:"question"`
-		Context   string `json:"context"`
-		CompanyID string `json:"company_id"`
-		Repository string `json:"repository,omitempty"`
+		Question           string                   `json:"question"`
+		Context            string                   `json:"context"`
+		CompanyID          string                   `json:"company_id"`
+		Repository         string                   `json:"repository,omitempty"`
 		ConversationHistory []map[string]interface{} `json:"conversation_history"`
 	}
 
@@ -68,8 +68,10 @@ func (h *QueryHandler) HandleQuery(c *gin.Context) {
 		return
 	}
 
+	queryID := uuid.New().String()
 	verifiedRepository := ""
 	if repository := strings.TrimSpace(req.Repository); repository != "" {
+		repositoryStarted := time.Now()
 		resolved, resolveErr := h.storage.ResolveRepositoryForCompany(
 			c.Request.Context(), normalizeCompanyID(companyID), repository,
 		)
@@ -83,12 +85,12 @@ func (h *QueryHandler) HandleQuery(c *gin.Context) {
 			return
 		}
 		verifiedRepository = resolved
+		log.Printf("kms_query_stage query_id=%s stage=repository_verification duration_ms=%.3f", queryID, float64(time.Since(repositoryStarted).Microseconds())/1000)
 	}
 
 	content := question
 
-	queryID := uuid.New().String()
-	log.Printf("QueryID: %s - frontend query company=%s q=%q", queryID, companyID, question)
+	log.Printf("QueryID: %s - frontend query company=%s", queryID, companyID)
 
 	// Subscribe first so we do not miss a fast answer.
 	answerChan, err := h.redis.Subscribe(c.Request.Context(), "query_results:"+queryID)
@@ -98,30 +100,34 @@ func (h *QueryHandler) HandleQuery(c *gin.Context) {
 		return
 	}
 
+	publishStarted := time.Now()
 	err = h.redis.Publish(c.Request.Context(), "query_jobs", domain.JobPayload{
-		ID:        "*",
-		RecordID:  queryID,
-		Source:    "frontend",
-		EventType: "query",
-		Content:   content,
-		CompanyID: companyID,
+		ID:         "*",
+		RecordID:   queryID,
+		Source:     "frontend",
+		EventType:  "query",
+		Content:    content,
+		CompanyID:  companyID,
 		Repository: verifiedRepository,
 		Payload: map[string]interface{}{
-			"question":   question,
-			"context":    req.Context,
-			"company_id": companyID,
+			"question":             question,
+			"context":              req.Context,
+			"company_id":           companyID,
 			"conversation_history": req.ConversationHistory,
 		},
 		CreatedAt: time.Now().UTC().Format(time.RFC3339),
 	})
+	log.Printf("kms_query_stage query_id=%s stage=job_publish duration_ms=%.3f", queryID, float64(time.Since(publishStarted).Microseconds())/1000)
 	if err != nil {
 		log.Printf("QueryID: %s - publish failed in %.3fs: %v", queryID, time.Since(start).Seconds(), err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to process query"})
 		return
 	}
 
+	waitStarted := time.Now()
 	select {
 	case raw := <-answerChan:
+		log.Printf("kms_query_stage query_id=%s stage=worker_round_trip duration_ms=%.3f", queryID, float64(time.Since(waitStarted).Microseconds())/1000)
 		resp := gin.H{
 			"answer": raw,
 		}
@@ -151,6 +157,7 @@ func (h *QueryHandler) HandleQuery(c *gin.Context) {
 		c.JSON(http.StatusOK, resp)
 
 	case <-time.After(45 * time.Second):
+		log.Printf("kms_query_stage query_id=%s stage=worker_timeout duration_ms=%.3f", queryID, float64(time.Since(waitStarted).Microseconds())/1000)
 		log.Printf("QueryID: %s - timeout after %.3fs", queryID, time.Since(start).Seconds())
 		c.JSON(http.StatusGatewayTimeout, gin.H{"error": "Query timeout after 45 seconds"})
 	}

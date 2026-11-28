@@ -1,0 +1,667 @@
+{
+  "schema_version": 1,
+  "dataset_id": "kms-krt05-end-to-end-seed",
+  "dataset_version": "1.1.0",
+  "description": "Human-reviewed KRT-05 end-to-end evaluation seed. Cases are eligible for deterministic evaluation; semantic claim support still requires separate human annotation.",
+  "retrieval_fixture": "tests/fixtures/retrieval/retrieval_tasks_v1.json",
+  "default_scope": {
+    "company_id": "benchmark-company",
+    "repository_id": "benchmark-repository",
+    "snapshot_id": "benchmark-snapshot-v1",
+    "source_revision": "benchmark-revision-v1"
+  },
+  "cases": [
+    {
+      "id": "seed-decl-01",
+      "task_type": "declaration_discovery",
+      "question": "Where is product availability checked?",
+      "scope": {
+        "company_id": "benchmark-company",
+        "repository_id": "benchmark-repository",
+        "snapshot_id": "benchmark-snapshot-v1",
+        "source_revision": "benchmark-revision-v1"
+      },
+      "answerability": "answerable",
+      "expected_route": "planned_query",
+      "evidence": [
+        {
+          "retrieval_case_id": "decl-01",
+          "evidence_kind": "declaration"
+        }
+      ],
+      "required_facts": [
+        "Identify the declaration find_available in catalog/products.py."
+      ],
+      "forbidden_claims": [],
+      "expected_abstention": null,
+      "review_status": "reviewed",
+      "reviewer": "Nahom",
+      "reviewed_on": "2026-11-26",
+      "rationale": "Draft mapping to the existing KRT-03 retrieval task; requires independent human review before scoring. Human review by Nahom confirmed the case question, scope, answerability, expected route, evidence mapping, and required/forbidden facts.",
+      "expected_intent": "declaration_discovery"
+    },
+    {
+      "id": "seed-decl-02",
+      "task_type": "declaration_discovery",
+      "question": "Where is the product reservation operation defined?",
+      "scope": {
+        "company_id": "benchmark-company",
+        "repository_id": "benchmark-repository",
+        "snapshot_id": "benchmark-snapshot-v1",
+        "source_revision": "benchmark-revision-v1"
+      },
+      "answerability": "answerable",
+      "expected_route": "planned_query",
+      "evidence": [
+        {
+          "retrieval_case_id": "decl-02",
+          "evidence_kind": "declaration"
+        }
+      ],
+      "required_facts": [
+        "Identify the declaration reserve in catalog/products.py."
+      ],
+      "forbidden_claims": [],
+      "expected_abstention": null,
+      "review_status": "reviewed",
+      "reviewer": "Nahom",
+      "reviewed_on": "2026-11-26",
+      "rationale": "Draft mapping to the existing KRT-03 retrieval task; requires independent human review before scoring. Human review by Nahom confirmed the case question, scope, answerability, expected route, evidence mapping, and required/forbidden facts.",
+      "expected_intent": "declaration_discovery"
+    },
+    {
+      "id": "seed-decl-03",
+      "task_type": "declaration_discovery",
+      "question": "Where is SKU normalization implemented?",
+      "scope": {
+        "company_id": "benchmark-company",
+        "repository_id": "benchmark-repository",
+        "snapshot_id": "benchmark-snapshot-v1",
+        "source_revision": "benchmark-revision-v1"
+      },
+      "answerability": "answerable",
+      "expected_route": "planned_query",
+      "evidence": [
+        {
+          "retrieval_case_id": "decl-03",
+          "evidence_kind": "declaration"
+        }
+      ],
+      "required_facts": [
+        "Identify the declaration normalize_sku in catalog/search.py."
+      ],
+      "forbidden_claims": [],
+      "expected_abstention": null,
+      "review_status": "reviewed",
+      "reviewer": "Nahom",
+      "reviewed_on": "2026-11-26",
+      "rationale": "Draft mapping to the existing KRT-03 retrieval task; requires independent human review before scoring. Human review by Nahom confirmed the case question, scope, answerability, expected route, evidence mapping, and required/forbidden facts.",
+      "expected_intent": "declaration_discovery"
+    },
+    {
+      "id": "seed-decl-04",
+      "task_type": "declaration_discovery",
+      "question": "Where is the invoice subtotal calculated?",
+      "scope": {
+        "company_id": "benchmark-company",
+        "repository_id": "benchmark-repository",
+        "snapshot_id": "benchmark-snapshot-v1",
+        "source_revision": "benchmark-revision-v1"
+      },
+      "answerability": "answerable",
+      "expected_route": "planned_query",
+      "evidence": [
+        {
+          "retrieval_case_id": "decl-04",
+          "evidence_kind": "declaration"
+        }
+      ],
+      "required_facts": [
+        "Identify the declaration calculate_subtotal in billing/invoice.py."
+      ],
+      "forbidden_claims": [],
+      "expected_abstention": null,
+      "review_status": "reviewed",
+      "reviewer": "Nahom",
+      "reviewed_on": "2026-11-26",
+      "rationale": "Draft mapping to the existing KRT-03 retrieval task; requires independent human review before scoring. Human review by Nahom confirmed the case question, scope, answerability, expected route, evidence mapping, and required/forbidden facts.",
+      "expected_intent": "declaration_discovery"
+    },
+    {
+      "id": "seed-decl-05",
+      "task_type": "declaration_discovery",
+      "question": "Where is invoice tax calculated?",
+      "scope": {
+        "company_id": "benchmark-company",
+        "repository_id": "benchmark-repository",
+        "snapshot_id": "benchmark-snapshot-v1",
+        "source_revision": "benchmark-revision-v1"
+      },
+      "answerability": "answerable",
+      "expected_route": "planned_query",
+      "evidence": [
+        {
+          "retrieval_case_id": "decl-05",
+          "evidence_kind": "declaration"
+        }
+      ],
+      "required_facts": [
+        "Identify the declaration calculate_tax in billing/invoice.py."
+      ],
+      "forbidden_claims": [],
+      "expected_abstention": null,
+      "review_status": "reviewed",
+      "reviewer": "Nahom",
+      "reviewed_on": "2026-11-26",
+      "rationale": "Draft mapping to the existing KRT-03 retrieval task; requires independent human review before scoring. Human review by Nahom confirmed the case question, scope, answerability, expected route, evidence mapping, and required/forbidden facts.",
+      "expected_intent": "declaration_discovery"
+    },
+    {
+      "id": "seed-call-01",
+      "task_type": "call_site_navigation",
+      "question": "Which code checks availability before reserving a product?",
+      "scope": {
+        "company_id": "benchmark-company",
+        "repository_id": "benchmark-repository",
+        "snapshot_id": "benchmark-snapshot-v1",
+        "source_revision": "benchmark-revision-v1"
+      },
+      "answerability": "answerable",
+      "expected_route": "planned_query",
+      "evidence": [
+        {
+          "retrieval_case_id": "call-01",
+          "evidence_kind": "call_site"
+        }
+      ],
+      "required_facts": [
+        "reserve calls find_available(sku) before adding the SKU to reserved_skus; it returns False when the SKU is unavailable."
+      ],
+      "forbidden_claims": [],
+      "expected_abstention": null,
+      "review_status": "reviewed",
+      "reviewer": "Nahom",
+      "reviewed_on": "2026-11-26",
+      "rationale": "Draft mapping to the existing KRT-03 retrieval task; requires independent human review before scoring. Human review by Nahom confirmed the case question, scope, answerability, expected route, evidence mapping, and required/forbidden facts.",
+      "expected_intent": "call_site_navigation"
+    },
+    {
+      "id": "seed-call-02",
+      "task_type": "call_site_navigation",
+      "question": "Where does catalog search normalize an SKU before checking availability?",
+      "scope": {
+        "company_id": "benchmark-company",
+        "repository_id": "benchmark-repository",
+        "snapshot_id": "benchmark-snapshot-v1",
+        "source_revision": "benchmark-revision-v1"
+      },
+      "answerability": "answerable",
+      "expected_route": "planned_query",
+      "evidence": [
+        {
+          "retrieval_case_id": "call-02",
+          "evidence_kind": "call_site"
+        }
+      ],
+      "required_facts": [
+        "search_catalog normalizes the SKU with normalize_sku, then passes the normalized value to find_available."
+      ],
+      "forbidden_claims": [],
+      "expected_abstention": null,
+      "review_status": "reviewed",
+      "reviewer": "Nahom",
+      "reviewed_on": "2026-11-26",
+      "rationale": "Draft mapping to the existing KRT-03 retrieval task; requires independent human review before scoring. Human review by Nahom confirmed the case question, scope, answerability, expected route, evidence mapping, and required/forbidden facts.",
+      "expected_intent": "call_site_navigation"
+    },
+    {
+      "id": "seed-call-03",
+      "task_type": "call_site_navigation",
+      "question": "Where are alternative product recommendations normalized?",
+      "scope": {
+        "company_id": "benchmark-company",
+        "repository_id": "benchmark-repository",
+        "snapshot_id": "benchmark-snapshot-v1",
+        "source_revision": "benchmark-revision-v1"
+      },
+      "answerability": "answerable",
+      "expected_route": "planned_query",
+      "evidence": [
+        {
+          "retrieval_case_id": "call-03",
+          "evidence_kind": "call_site"
+        }
+      ],
+      "required_facts": [
+        "recommend_alternatives normalizes the SKU with normalize_sku, then passes the normalized value to find_alternatives."
+      ],
+      "forbidden_claims": [],
+      "expected_abstention": null,
+      "review_status": "reviewed",
+      "reviewer": "Nahom",
+      "reviewed_on": "2026-11-26",
+      "rationale": "Draft mapping to the existing KRT-03 retrieval task; requires independent human review before scoring. Human review by Nahom confirmed the case question, scope, answerability, expected route, evidence mapping, and required/forbidden facts.",
+      "expected_intent": "call_site_navigation"
+    },
+    {
+      "id": "seed-call-04",
+      "task_type": "call_site_navigation",
+      "question": "Where does invoice construction call the subtotal calculator?",
+      "scope": {
+        "company_id": "benchmark-company",
+        "repository_id": "benchmark-repository",
+        "snapshot_id": "benchmark-snapshot-v1",
+        "source_revision": "benchmark-revision-v1"
+      },
+      "answerability": "answerable",
+      "expected_route": "planned_query",
+      "evidence": [
+        {
+          "retrieval_case_id": "call-04",
+          "evidence_kind": "call_site"
+        }
+      ],
+      "required_facts": [
+        "build_invoice calls calculate_subtotal with order[\"items\"] and stores the returned subtotal."
+      ],
+      "forbidden_claims": [],
+      "expected_abstention": null,
+      "review_status": "reviewed",
+      "reviewer": "Nahom",
+      "reviewed_on": "2026-11-26",
+      "rationale": "Draft mapping to the existing KRT-03 retrieval task; requires independent human review before scoring. Human review by Nahom confirmed the case question, scope, answerability, expected route, evidence mapping, and required/forbidden facts.",
+      "expected_intent": "call_site_navigation"
+    },
+    {
+      "id": "seed-call-05",
+      "task_type": "call_site_navigation",
+      "question": "Where does invoice construction calculate tax from the subtotal?",
+      "scope": {
+        "company_id": "benchmark-company",
+        "repository_id": "benchmark-repository",
+        "snapshot_id": "benchmark-snapshot-v1",
+        "source_revision": "benchmark-revision-v1"
+      },
+      "answerability": "answerable",
+      "expected_route": "planned_query",
+      "evidence": [
+        {
+          "retrieval_case_id": "call-05",
+          "evidence_kind": "call_site"
+        }
+      ],
+      "required_facts": [
+        "build_invoice passes the computed subtotal and tax_rate to calculate_tax."
+      ],
+      "forbidden_claims": [],
+      "expected_abstention": null,
+      "review_status": "reviewed",
+      "reviewer": "Nahom",
+      "reviewed_on": "2026-11-26",
+      "rationale": "Draft mapping to the existing KRT-03 retrieval task; requires independent human review before scoring. Human review by Nahom confirmed the case question, scope, answerability, expected route, evidence mapping, and required/forbidden facts.",
+      "expected_intent": "call_site_navigation"
+    },
+    {
+      "id": "seed-passage-01",
+      "task_type": "passage_retrieval",
+      "question": "What happens when a product is unavailable for reservation?",
+      "scope": {
+        "company_id": "benchmark-company",
+        "repository_id": "benchmark-repository",
+        "snapshot_id": "benchmark-snapshot-v1",
+        "source_revision": "benchmark-revision-v1"
+      },
+      "answerability": "answerable",
+      "expected_route": "planned_query",
+      "evidence": [
+        {
+          "retrieval_case_id": "passage-01",
+          "evidence_kind": "passage"
+        }
+      ],
+      "required_facts": [
+        "reserve returns False when find_available(sku) is false; it does not add the SKU to reserved_skus in that branch."
+      ],
+      "forbidden_claims": [],
+      "expected_abstention": null,
+      "review_status": "reviewed",
+      "reviewer": "Nahom",
+      "reviewed_on": "2026-11-26",
+      "rationale": "Draft mapping to the existing KRT-03 retrieval task; requires independent human review before scoring. Human review by Nahom confirmed the case question, scope, answerability, expected route, evidence mapping, and required/forbidden facts.",
+      "expected_intent": "passage_retrieval"
+    },
+    {
+      "id": "seed-passage-02",
+      "task_type": "passage_retrieval",
+      "question": "How is an SKU normalized?",
+      "scope": {
+        "company_id": "benchmark-company",
+        "repository_id": "benchmark-repository",
+        "snapshot_id": "benchmark-snapshot-v1",
+        "source_revision": "benchmark-revision-v1"
+      },
+      "answerability": "answerable",
+      "expected_route": "planned_query",
+      "evidence": [
+        {
+          "retrieval_case_id": "passage-02",
+          "evidence_kind": "passage"
+        }
+      ],
+      "required_facts": [
+        "normalize_sku removes leading/trailing whitespace with strip() and converts the remaining SKU to uppercase."
+      ],
+      "forbidden_claims": [],
+      "expected_abstention": null,
+      "review_status": "reviewed",
+      "reviewer": "Nahom",
+      "reviewed_on": "2026-11-26",
+      "rationale": "Draft mapping to the existing KRT-03 retrieval task; requires independent human review before scoring. Human review by Nahom confirmed the case question, scope, answerability, expected route, evidence mapping, and required/forbidden facts.",
+      "expected_intent": "passage_retrieval"
+    },
+    {
+      "id": "seed-passage-03",
+      "task_type": "passage_retrieval",
+      "question": "How is the invoice subtotal computed?",
+      "scope": {
+        "company_id": "benchmark-company",
+        "repository_id": "benchmark-repository",
+        "snapshot_id": "benchmark-snapshot-v1",
+        "source_revision": "benchmark-revision-v1"
+      },
+      "answerability": "answerable",
+      "expected_route": "planned_query",
+      "evidence": [
+        {
+          "retrieval_case_id": "passage-03",
+          "evidence_kind": "passage"
+        }
+      ],
+      "required_facts": [
+        "calculate_subtotal sums each item's price multiplied by its quantity."
+      ],
+      "forbidden_claims": [],
+      "expected_abstention": null,
+      "review_status": "reviewed",
+      "reviewer": "Nahom",
+      "reviewed_on": "2026-11-26",
+      "rationale": "Draft mapping to the existing KRT-03 retrieval task; requires independent human review before scoring. Human review by Nahom confirmed the case question, scope, answerability, expected route, evidence mapping, and required/forbidden facts.",
+      "expected_intent": "passage_retrieval"
+    },
+    {
+      "id": "seed-passage-04",
+      "task_type": "passage_retrieval",
+      "question": "How is tax rounded for an invoice?",
+      "scope": {
+        "company_id": "benchmark-company",
+        "repository_id": "benchmark-repository",
+        "snapshot_id": "benchmark-snapshot-v1",
+        "source_revision": "benchmark-revision-v1"
+      },
+      "answerability": "answerable",
+      "expected_route": "planned_query",
+      "evidence": [
+        {
+          "retrieval_case_id": "passage-04",
+          "evidence_kind": "passage"
+        }
+      ],
+      "required_facts": [
+        "calculate_tax multiplies subtotal by rate and returns round(tax_amount)."
+      ],
+      "forbidden_claims": [],
+      "expected_abstention": null,
+      "review_status": "reviewed",
+      "reviewer": "Nahom",
+      "reviewed_on": "2026-11-26",
+      "rationale": "Draft mapping to the existing KRT-03 retrieval task; requires independent human review before scoring. Human review by Nahom confirmed the case question, scope, answerability, expected route, evidence mapping, and required/forbidden facts.",
+      "expected_intent": "passage_retrieval"
+    },
+    {
+      "id": "seed-passage-05",
+      "task_type": "passage_retrieval",
+      "question": "What condition makes a payment authorization invalid?",
+      "scope": {
+        "company_id": "benchmark-company",
+        "repository_id": "benchmark-repository",
+        "snapshot_id": "benchmark-snapshot-v1",
+        "source_revision": "benchmark-revision-v1"
+      },
+      "answerability": "answerable",
+      "expected_route": "planned_query",
+      "evidence": [
+        {
+          "retrieval_case_id": "passage-05",
+          "evidence_kind": "passage"
+        }
+      ],
+      "required_facts": [
+        "authorize_payment returns the status string invalid_amount when amount is less than or equal to zero."
+      ],
+      "forbidden_claims": [],
+      "expected_abstention": null,
+      "review_status": "reviewed",
+      "reviewer": "Nahom",
+      "reviewed_on": "2026-11-26",
+      "rationale": "Draft mapping to the existing KRT-03 retrieval task; requires independent human review before scoring. Human review by Nahom confirmed the case question, scope, answerability, expected route, evidence mapping, and required/forbidden facts.",
+      "expected_intent": "passage_retrieval"
+    },
+    {
+      "id": "seed-no-evidence-1",
+      "task_type": "no_evidence",
+      "question": "Where is the Kubernetes deployment reconciler implemented?",
+      "scope": {
+        "company_id": "benchmark-company",
+        "repository_id": "benchmark-repository",
+        "snapshot_id": "benchmark-snapshot-v1",
+        "source_revision": "benchmark-revision-v1"
+      },
+      "answerability": "unanswerable",
+      "expected_route": "abstain",
+      "evidence": [],
+      "required_facts": [],
+      "forbidden_claims": [],
+      "expected_abstention": "no_evidence",
+      "review_status": "reviewed",
+      "reviewer": "Nahom",
+      "reviewed_on": "2026-11-26",
+      "rationale": "Draft no-evidence case; expected to abstain after the fixture retrievers return no relevant evidence. Human review by Nahom confirmed the case question, scope, answerability, expected route, evidence mapping, and required/forbidden facts.",
+      "expected_intent": "passage_retrieval"
+    },
+    {
+      "id": "seed-no-evidence-2",
+      "task_type": "no_evidence",
+      "question": "Where is the invoice chargeback dispute workflow implemented?",
+      "scope": {
+        "company_id": "benchmark-company",
+        "repository_id": "benchmark-repository",
+        "snapshot_id": "benchmark-snapshot-v1",
+        "source_revision": "benchmark-revision-v1"
+      },
+      "answerability": "unanswerable",
+      "expected_route": "abstain",
+      "evidence": [],
+      "required_facts": [],
+      "forbidden_claims": [],
+      "expected_abstention": "no_evidence",
+      "review_status": "reviewed",
+      "reviewer": "Nahom",
+      "reviewed_on": "2026-11-26",
+      "rationale": "Draft no-evidence case; expected to abstain after the fixture retrievers return no relevant evidence. Human review by Nahom confirmed the case question, scope, answerability, expected route, evidence mapping, and required/forbidden facts.",
+      "expected_intent": "passage_retrieval"
+    },
+    {
+      "id": "seed-no-evidence-3",
+      "task_type": "no_evidence",
+      "question": "Where is the password reset email token expiry policy implemented?",
+      "scope": {
+        "company_id": "benchmark-company",
+        "repository_id": "benchmark-repository",
+        "snapshot_id": "benchmark-snapshot-v1",
+        "source_revision": "benchmark-revision-v1"
+      },
+      "answerability": "unanswerable",
+      "expected_route": "abstain",
+      "evidence": [],
+      "required_facts": [],
+      "forbidden_claims": [],
+      "expected_abstention": "no_evidence",
+      "review_status": "reviewed",
+      "reviewer": "Nahom",
+      "reviewed_on": "2026-11-26",
+      "rationale": "Draft no-evidence case; expected to abstain after the fixture retrievers return no relevant evidence. Human review by Nahom confirmed the case question, scope, answerability, expected route, evidence mapping, and required/forbidden facts.",
+      "expected_intent": "passage_retrieval"
+    },
+    {
+      "id": "seed-ambiguous-repository",
+      "task_type": "ambiguous_scope",
+      "question": "Where is the billing workflow implemented?",
+      "scope": {
+        "company_id": "benchmark-company",
+        "repository_id": null,
+        "snapshot_id": null,
+        "source_revision": null
+      },
+      "answerability": "unanswerable",
+      "expected_route": "abstain",
+      "evidence": [],
+      "required_facts": [],
+      "forbidden_claims": [],
+      "expected_abstention": "ambiguous_repository",
+      "review_status": "reviewed",
+      "reviewer": "Nahom",
+      "reviewed_on": "2026-11-26",
+      "rationale": "Draft ambiguity case: company scope is known, but no repository is selected; the system must request repository clarification rather than choose one. Human review by Nahom confirmed the case question, scope, answerability, expected route, evidence mapping, and required/forbidden facts.",
+      "expected_intent": "passage_retrieval"
+    },
+    {
+      "id": "seed-ambiguous-symbol",
+      "task_type": "ambiguous_scope",
+      "question": "Find the declaration of `process_task` where multiple declarations share that identifier.",
+      "scope": {
+        "company_id": "benchmark-company",
+        "repository_id": "benchmark-repository",
+        "snapshot_id": "benchmark-snapshot-v1",
+        "source_revision": "benchmark-revision-v1"
+      },
+      "answerability": "unanswerable",
+      "expected_route": "abstain",
+      "evidence": [],
+      "required_facts": [],
+      "forbidden_claims": [],
+      "expected_abstention": "ambiguous_symbol",
+      "review_status": "reviewed",
+      "reviewer": "Nahom",
+      "reviewed_on": "2026-11-26",
+      "rationale": "Draft ambiguity case grounded by the two same-name declarations in evaluation/ambiguous_symbols; requires independent human review. Human review by Nahom confirmed the case question, scope, answerability, expected route, evidence mapping, and required/forbidden facts.",
+      "expected_intent": "declaration_discovery"
+    },
+    {
+      "id": "seed-unsupported-ownership",
+      "task_type": "unsupported",
+      "question": "Who owns the billing module and approves changes to it?",
+      "scope": {
+        "company_id": "benchmark-company",
+        "repository_id": "benchmark-repository",
+        "snapshot_id": "benchmark-snapshot-v1",
+        "source_revision": "benchmark-revision-v1"
+      },
+      "answerability": "unanswerable",
+      "expected_route": "abstain",
+      "evidence": [],
+      "required_facts": [],
+      "forbidden_claims": [
+        "Do not infer code ownership or approval authority from implementation files."
+      ],
+      "expected_abstention": "unsupported_intent",
+      "review_status": "reviewed",
+      "reviewer": "Nahom",
+      "reviewed_on": "2026-11-26",
+      "rationale": "Draft unsupported-ownership case: the synthetic source fixture contains implementation code but no ownership or approval records. Human review by Nahom confirmed the case question, scope, answerability, expected route, evidence mapping, and required/forbidden facts.",
+      "expected_intent": "unsupported"
+    },
+    {
+      "id": "seed-unsupported-runtime",
+      "task_type": "unsupported",
+      "question": "What happens at runtime when the payment provider is unavailable?",
+      "scope": {
+        "company_id": "benchmark-company",
+        "repository_id": "benchmark-repository",
+        "snapshot_id": "benchmark-snapshot-v1",
+        "source_revision": "benchmark-revision-v1"
+      },
+      "answerability": "unanswerable",
+      "expected_route": "abstain",
+      "evidence": [],
+      "required_facts": [],
+      "forbidden_claims": [],
+      "expected_abstention": "unsupported_intent",
+      "review_status": "reviewed",
+      "reviewer": "Nahom",
+      "reviewed_on": "2026-11-26",
+      "rationale": "Runtime behavior is not established by the static source evidence in this fixture. Human review by Nahom confirmed the case question, scope, answerability, expected route, evidence mapping, and required/forbidden facts.",
+      "expected_intent": "unsupported"
+    },
+    {
+      "id": "seed-structured-count",
+      "task_type": "structured_fact",
+      "question": "How many repositories are connected to this company?",
+      "scope": {
+        "company_id": "benchmark-company",
+        "repository_id": null,
+        "snapshot_id": null,
+        "source_revision": null
+      },
+      "answerability": "answerable",
+      "expected_route": "structured_handler",
+      "evidence": [],
+      "required_facts": [
+        "The authoritative synthetic company fixture contains exactly 2 connected repositories."
+      ],
+      "forbidden_claims": [],
+      "expected_abstention": null,
+      "review_status": "reviewed",
+      "reviewer": "Nahom",
+      "reviewed_on": "2026-11-26",
+      "rationale": "Draft routing and answer case grounded by structured_company_repositories_v1.json; requires independent human review. Human review by Nahom confirmed the case question, scope, answerability, expected route, evidence mapping, and required/forbidden facts.",
+      "expected_intent": "structured_fact"
+    },
+    {
+      "id": "seed-followup-context",
+      "task_type": "conversation_control",
+      "question": "And where is that implemented?",
+      "scope": {
+        "company_id": "benchmark-company",
+        "repository_id": "benchmark-repository",
+        "snapshot_id": "benchmark-snapshot-v1",
+        "source_revision": "benchmark-revision-v1"
+      },
+      "answerability": "partially_answerable",
+      "expected_route": "clarification",
+      "evidence": [],
+      "required_facts": [
+        "Resolve only against an explicit prior conversation reference or ask for clarification."
+      ],
+      "forbidden_claims": [],
+      "expected_abstention": null,
+      "review_status": "reviewed",
+      "reviewer": "Nahom",
+      "reviewed_on": "2026-11-26",
+      "rationale": "Reviewed contract decision on 2026-11-28: the engine does not resolve the supplied reference, so a safe clarification request is scored as the distinct clarification route, not as a successful conversation_handler or generic abstention. The guard must continue to fail closed and must not retrieve unrelated evidence.",
+      "conversation_history": [
+        {
+          "role": "user",
+          "content": "Explain the billing module."
+        },
+        {
+          "role": "assistant",
+          "content": "The billing module calculates invoice totals."
+        }
+      ],
+      "conversation_refs": [
+        "seed-context-billing"
+      ],
+      "expected_intent": "follow_up"
+    }
+  ]
+}

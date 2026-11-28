@@ -8,6 +8,9 @@ completion if Groq rejects the generated JSON during server-side validation.
 import os
 import json
 import logging
+import time
+
+from evaluation.run_capture import record_llm_run
 from openai import OpenAI, BadRequestError
 from functools import lru_cache
 from dotenv import load_dotenv
@@ -20,6 +23,25 @@ client = OpenAI(
 )
 
 logger = logging.getLogger("engine.llm")
+
+
+def _usage_metadata(response) -> dict | None:
+    usage = getattr(response, "usage", None)
+    if usage is None:
+        return None
+    if hasattr(usage, "model_dump"):
+        return usage.model_dump()
+    if hasattr(usage, "__dict__"):
+        return vars(usage)
+    return None
+
+
+def _capture_run(**kwargs) -> None:
+    """Best-effort metadata capture must never break a successful LLM request."""
+    try:
+        record_llm_run(**kwargs)
+    except Exception:
+        logger.exception("Unable to persist opt-in LLM run metadata")
 
 
 def _is_json_validation_error(error: BadRequestError) -> bool:
@@ -50,6 +72,7 @@ def llm_infer(
     specific case, retry once without response_format and rely on the explicit
     JSON-only instruction in the prompt. Other 400 errors are still raised.
     """
+    started_at = time.perf_counter()
     json_prompt = (
         "Return ONLY a valid JSON object. Do not include markdown, code fences, "
         "comments, or explanatory text.\n\n"
@@ -76,7 +99,14 @@ def llm_infer(
         content = response.choices[0].message.content
         if not content:
             raise RuntimeError("LLM returned an empty response")
-        return content.strip()
+        content = content.strip()
+        _capture_run(
+            prompt=prompt, output=content, model=model,
+            prompt_version=os.getenv("KMS_LLM_PROMPT_VERSION", "unspecified"), temperature=temperature,
+            max_tokens=max_tokens, duration_ms=(time.perf_counter() - started_at) * 1000,
+            status="success", usage=_usage_metadata(response),
+        )
+        return content
 
     except BadRequestError as e:
         if not _is_json_validation_error(e):
@@ -110,12 +140,30 @@ def llm_infer(
 
             content = content.strip()
             json.loads(content)
+            _capture_run(
+                prompt=prompt, output=content, model=model,
+                prompt_version=os.getenv("KMS_LLM_PROMPT_VERSION", "unspecified"), temperature=temperature,
+                max_tokens=max_tokens, duration_ms=(time.perf_counter() - started_at) * 1000,
+                status="success", usage=_usage_metadata(response),
+            )
             return content
-        except Exception:
+        except Exception as fallback_error:
+            _capture_run(
+                prompt=prompt, output=None, model=model,
+                prompt_version=os.getenv("KMS_LLM_PROMPT_VERSION", "unspecified"), temperature=temperature,
+                max_tokens=max_tokens, duration_ms=(time.perf_counter() - started_at) * 1000,
+                status="error",
+            )
             logger.exception("LLM JSON fallback failed")
             raise
 
     except Exception as e:
+        _capture_run(
+            prompt=prompt, output=None, model=model,
+            prompt_version=os.getenv("KMS_LLM_PROMPT_VERSION", "unspecified"), temperature=temperature,
+            max_tokens=max_tokens, duration_ms=(time.perf_counter() - started_at) * 1000,
+            status="error",
+        )
         logger.exception("LLM ERROR: %s", e)
         raise
 

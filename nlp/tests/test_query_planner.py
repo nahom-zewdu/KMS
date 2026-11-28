@@ -84,6 +84,28 @@ def test_explicit_identifier_and_path_extraction():
     assert "Invoice.total" in plan.identifiers
 
 
+
+def test_source_file_path_is_not_misclassified_as_a_symbol_candidate():
+    plan = classify_query(
+        "Find the declaration of process_task in worker_a.py.",
+        scope=SCOPE,
+    )
+
+    assert plan.file_paths == ("worker_a.py",)
+    assert plan.identifiers == ("process_task",)
+    assert plan.qualified_names == ()
+
+
+
+def test_structured_count_with_explicit_company_reference_is_not_follow_up():
+    plan = classify_query(
+        "How many repositories are connected to this company?",
+        scope=SCOPE,
+    )
+
+    assert plan.intent is QueryIntent.STRUCTURED_FACT
+
+
 def test_extraction_is_bounded_and_deduplicated():
     tick = chr(96)
     query = "Explain " + " ".join(tick + f"symbol_{i}" + tick for i in range(35))
@@ -111,3 +133,106 @@ def test_conversation_reference_input_must_be_a_sequence_of_strings():
         classify_query("yes", scope=SCOPE, conversation_refs="not-a-reference-list")
     with pytest.raises(ValueError, match="only strings"):
         classify_query("yes", scope=SCOPE, conversation_refs=("valid", 42))
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "Where is product availability checked?",
+        "Where is the product reservation operation defined?",
+        "Where is SKU normalization implemented?",
+        "Where is the invoice subtotal calculated?",
+        "Where is invoice tax calculated?",
+    ],
+)
+def test_krt05_declaration_query_shapes_have_expected_intent(query):
+    assert classify_query(query, scope=SCOPE).intent is QueryIntent.DECLARATION_DISCOVERY
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "What happens when a product is unavailable for reservation?",
+        "How is an SKU normalized?",
+        "How is the invoice subtotal computed?",
+        "How is tax rounded for an invoice?",
+        "What condition makes a payment authorization invalid?",
+        "Where is the Kubernetes deployment reconciler implemented?",
+        "Where is the invoice chargeback dispute workflow implemented?",
+        "Where is the password reset email token expiry policy implemented?",
+    ],
+)
+def test_krt05_passage_query_shapes_have_expected_intent(query):
+    assert classify_query(query, scope=SCOPE).intent is QueryIntent.PASSAGE_RETRIEVAL
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "Who owns the billing module and approves changes to it?",
+        "What happens at runtime when the payment provider is unavailable?",
+    ],
+)
+def test_krt05_unsupported_query_shapes_abstain(query):
+    plan = classify_query(query, scope=SCOPE)
+    assert plan.intent is QueryIntent.UNSUPPORTED
+    assert plan.disposition is PlanDisposition.ABSTAIN
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "Which code checks availability before reserving a product?",
+        "Where does catalog search normalize an SKU before checking availability?",
+        "Where are alternative product recommendations normalized?",
+        "Where does invoice construction call the subtotal calculator?",
+        "Where does invoice construction calculate tax from the subtotal?",
+    ],
+)
+def test_krt05_call_site_query_shapes_have_expected_intent(query):
+    assert classify_query(query, scope=SCOPE).intent is QueryIntent.CALL_SITE_NAVIGATION
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "Where is SKU normalization implemented?",
+        "Where is the HTTP API handler defined?",
+        "Where is OAuth token validation implemented?",
+    ],
+)
+def test_uppercase_acronyms_are_not_inferred_as_symbol_identifiers(query):
+    plan = classify_query(query, scope=SCOPE)
+
+    assert plan.identifiers == ()
+
+
+@pytest.mark.parametrize(
+    ("query", "identifier"),
+    [
+        ("Where is normalize_sku implemented?", "normalize_sku"),
+        ("Where is findAvailable defined?", "findAvailable"),
+        ("Where is HTTPParser implemented?", "HTTPParser"),
+    ],
+)
+def test_explicit_symbol_shaped_names_remain_identifiers(query, identifier):
+    plan = classify_query(query, scope=SCOPE)
+
+    assert identifier in plan.identifiers
+
+
+
+def test_passage_retrieval_adds_bounded_code_aware_terms_without_rewriting_query():
+    query = "What happens when a product is unavailable for reservation?"
+    plan = classify_query(query, scope=SCOPE)
+
+    assert plan.intent is QueryIntent.PASSAGE_RETRIEVAL
+    assert plan.query == query
+    assert {"unavailable", "reservation", "reserve", "available"} <= set(plan.terms)
+    assert len(plan.terms) <= 20
+
+
+def test_non_passage_intents_do_not_receive_passage_term_expansion():
+    plan = classify_query(
+        "Where is the product reservation operation defined?",
+        scope=SCOPE,
+    )
+
+    assert plan.intent is QueryIntent.DECLARATION_DISCOVERY
+    assert "reserve" not in plan.terms
+    assert "available" not in plan.terms

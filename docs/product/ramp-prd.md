@@ -1,7 +1,7 @@
 # Ramp — Customer Workflow PRD
 
 **Status:** Active product specification  
-**Branch baseline:** `feat/ramp` (product contract). Implementation baseline: `feat/implementation-relations`.  
+**Branch baseline:** `feat/ramp` (product contract). Current implementation branch: `feat/krt-05-hybrid-answerability`; KRT-05 is deferred pending integration.  
 **Scope:** First customer-facing KMS workflow to validate the product  
 **Last updated:** 2026-09-21 (implementation-baseline pointers only)
 
@@ -234,17 +234,11 @@ A real customer test should be possible without manual intervention from the dev
 
 ## 13. Current implementation baseline
 
-The current backend implementation provides foundation for this workflow, not proof that the workflow is useful:
+The current backend implementation branch is `feat/krt-05-hybrid-answerability`. It contains deterministic Ramp generation, snapshot-pinned code intelligence, symbol and occurrence indexing, source-chunk retrieval, and the KRT-05 evaluation work. KRT-05 is **DEFERRED — NOT ACCEPTED**; automated citation/provenance checks do not establish semantic claim support or production quality.
 
-- Company/role-scoped Ramp plans via `RampPlanner` (`nlp/ramp/generator_v2.py`)
-- Structured steps with fields including title, rationale, risk tier, owners, target, summary, resources, checklist, evidence, machine data, and overrides
-- Stable step identity intended for workspace/deep-link use
-- Codebase/ownership/`IMPORTS` signals used during generation
-- Frontend Ramp workspace (separate `kms-frontend` repository; rendering correctness unverified from this repo)
+The active Supabase project has the additive code-symbol schema migrations applied. The KRT-00 tenant-isolation migration remains unapplied, and the live security audit still reports critical tenant-boundary gaps. Therefore this implementation baseline is not cleared for multi-tenant production data.
 
-These capabilities are not reasons to preserve weak onboarding behavior. Import-path candidates are not validated workflows. Customer-ready acceptance in §12 is **not** met: there is no repository evidence of a real engineer using Ramp on an unfamiliar codebase.
-
-Architecture: `docs/architecture/ramp.md`. Execution: `docs/development/roadmap.md`.
+Integration sequence: `feat/krt-05-hybrid-answerability` → `feat/krt-05-evaluation` → `feat/ramp`. Following KRT-00 deployment and verification, the next product validation is a Ramp pilot with an engineer unfamiliar with the target repository.
 
 ## 14. Product-quality bar
 

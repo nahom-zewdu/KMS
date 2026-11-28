@@ -45,6 +45,12 @@ def _declaration(**overrides):
         "end_byte": 45,
         "start_line": 2,
         "end_line": 2,
+        "name_start_byte": 20,
+        "name_end_byte": 33,
+        "name_start_line": 2,
+        "name_end_line": 2,
+        "content_hash": "a" * 64,
+        "source_revision": "revision-1",
     }
     return {**row, **overrides}
 
@@ -56,10 +62,12 @@ def _occurrence(**overrides):
         "role": "definition",
         "file_path": "billing/invoice.py",
         "snapshot_id": "snapshot-1",
-        "start_byte": 10,
-        "end_byte": 45,
+        "start_byte": 20,
+        "end_byte": 33,
         "start_line": 2,
         "end_line": 2,
+        "content_hash": "a" * 64,
+        "source_revision": "revision-1",
     }
     return {**row, **overrides}
 
@@ -211,6 +219,36 @@ def test_missing_scip_definition_is_reported():
 def test_mismatched_source_range_is_not_accepted():
     occurrences = FakeOccurrences([_occurrence(start_byte=11)])
     result = _resolver(FakeDeclarations(names=[_declaration()]), occurrences).resolve(_plan())
+    assert result.reason == "source_range_mismatch"
+
+
+def test_missing_identifier_span_is_not_accepted():
+    declaration = _declaration(
+        name_start_byte=None,
+        name_end_byte=None,
+        name_start_line=None,
+        name_end_line=None,
+    )
+    result = _resolver(
+        FakeDeclarations(names=[declaration]),
+        FakeOccurrences([_occurrence()]),
+    ).resolve(_plan())
+    assert result.reason == "source_range_mismatch"
+
+
+def test_content_hash_mismatch_is_not_accepted():
+    result = _resolver(
+        FakeDeclarations(names=[_declaration()]),
+        FakeOccurrences([_occurrence(content_hash="b" * 64)]),
+    ).resolve(_plan())
+    assert result.reason == "source_range_mismatch"
+
+
+def test_source_revision_mismatch_is_not_accepted():
+    result = _resolver(
+        FakeDeclarations(names=[_declaration()]),
+        FakeOccurrences([_occurrence(source_revision="old-revision")]),
+    ).resolve(_plan())
     assert result.reason == "source_range_mismatch"
 
 

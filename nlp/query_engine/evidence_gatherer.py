@@ -122,6 +122,19 @@ class BoundedEvidenceGatherer:
             return EvidenceGatheringResult(plan, reason="multiple_file_paths_require_clarification")
         if plan.file_paths:
             rows = self.symbols.list_file_symbols(**kwargs, file_path=plan.file_paths[0])
+            if len(plan.qualified_names) > 1 or (
+                not plan.qualified_names and len(plan.identifiers) > 1
+            ):
+                return EvidenceGatheringResult(plan, reason="multiple_symbol_candidates")
+            if plan.qualified_names:
+                target = plan.qualified_names[0]
+                rows = [row for row in rows if row.get("qualified_name") == target]
+            elif plan.identifiers:
+                target = plan.identifiers[0]
+                rows = [
+                    row for row in rows
+                    if row.get("name") == target or row.get("qualified_name") == target
+                ]
         elif plan.qualified_names:
             if len(plan.qualified_names) != 1:
                 return EvidenceGatheringResult(plan, reason="multiple_symbol_candidates")
@@ -136,6 +149,25 @@ class BoundedEvidenceGatherer:
             rows = [row for row in rows if row.get("name") == name or row.get("qualified_name") == name]
         else:
             return EvidenceGatheringResult(plan, reason="declaration_target_required")
+
+        # A bare identifier can match declarations in several files. Returning
+        # all matches as ordinary evidence invites synthesis to choose one without
+        # a user-provided disambiguator. Collapse duplicate persisted copies, then
+        # fail closed when more than one distinct declaration remains.
+        unique_rows: dict[tuple[Any, ...], dict[str, Any]] = {}
+        for row in rows:
+            identity = (
+                row.get("symbol_id") or row.get("id"),
+                row.get("snapshot_id"),
+                row.get("file_path"),
+                row.get("start_byte"),
+                row.get("end_byte"),
+                row.get("qualified_name"),
+            )
+            unique_rows.setdefault(identity, row)
+        rows = list(unique_rows.values())
+        if len(rows) > 1:
+            return EvidenceGatheringResult(plan, reason="ambiguous_declaration")
 
         evidence = []
         for row in rows:
@@ -155,15 +187,73 @@ class BoundedEvidenceGatherer:
             repository_id=repository_id,
             symbol=resolved.symbol,
         )
-        evidence = []
+        occurrence_pairs = []
         for row in rows:
             if row.get("role") not in {"reference", "occurrence"}:
                 continue
-            candidate = self._occurrence_candidate(plan, repository_id, row, len(evidence) + 1)
+            candidate = self._occurrence_candidate(
+                plan, repository_id, row, len(occurrence_pairs) + 1
+            )
             if candidate is not None:
-                evidence.append(candidate)
-                if len(evidence) >= self.max_results:
+                occurrence_pairs.append((row, candidate))
+                if len(occurrence_pairs) >= self.max_results:
                     break
+
+        # SCIP gives an exact locator, but its occurrence row does not contain
+        # source text. Retrieve the source chunk covering each occurrence so
+        # synthesis can ground behavior in code rather than a symbol label.
+        source_value = resolved.source_value
+        symbol_name = source_value.rsplit(".", 1)[-1].split("#")[-1].split("(")[0]
+        if not symbol_name.isidentifier():
+            return self._result(
+                plan, [candidate for _, candidate in occurrence_pairs],
+                "call_sites_not_found",
+            )
+
+        source_terms = list(dict.fromkeys([symbol_name, *plan.terms]))[:20]
+        source_rows = self.source_chunks.retrieve(
+            company_id=plan.scope.company_id,
+            repository_id=repository_id,
+            terms=source_terms,
+        )
+        valid_chunks = [
+            item for item in source_rows
+            if isinstance(item, EvidenceCandidate)
+            and item.company_id == plan.scope.company_id
+            and item.repository_id == repository_id
+            and item.evidence_type == "code_chunk"
+            and self._revision_matches(plan, item.source_revision)
+        ]
+
+        evidence = []
+        seen_ids: set[str] = set()
+        for occurrence_row, occurrence in occurrence_pairs:
+            # Keep the precise SCIP occurrence as the navigation locator.
+            if occurrence.evidence_id not in seen_ids:
+                evidence.append(occurrence)
+                seen_ids.add(occurrence.evidence_id)
+
+            matching_chunks = [
+                chunk for chunk in valid_chunks
+                if chunk.file_path == occurrence.file_path
+                and chunk.snapshot_id == occurrence.snapshot_id
+                and chunk.source_revision == occurrence.source_revision
+                and chunk.start_line <= int(occurrence_row["end_line"])
+                and chunk.end_line >= int(occurrence_row["start_line"])
+            ]
+            matching_chunks.sort(
+                key=lambda item: (
+                    item.end_line - item.start_line,
+                    item.rank,
+                    item.start_line,
+                )
+            )
+            if matching_chunks:
+                chunk = matching_chunks[0]
+                if chunk.evidence_id not in seen_ids:
+                    evidence.append(chunk)
+                    seen_ids.add(chunk.evidence_id)
+
         return self._result(plan, evidence, "call_sites_not_found")
 
     def _symbol_candidate(
