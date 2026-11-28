@@ -225,6 +225,43 @@ def test_call_site_navigation_pairs_scip_reference_with_matching_source_chunk():
     }]
 
 
+def test_call_site_navigation_uses_query_terms_to_retrieve_behavior_context():
+    occurrence = _occurrence_row(
+        file_path="catalog/search.py",
+        start_line=10,
+        end_line=10,
+    )
+    chunk = _candidate(
+        record_id="chunk-search-flow",
+        content="    normalized = normalize_sku(sku)\n    return catalog.find_available(normalized)",
+        file_path="catalog/search.py",
+        start_line=9,
+        end_line=10,
+    )
+    source = Source([chunk])
+    plan = _plan(
+        QueryIntent.CALL_SITE_NAVIGATION,
+        terms=("normalize_sku", "find_available"),
+        resolved_symbol=ResolvedScipSymbol(
+            symbol="scip-python catalog.normalize_sku",
+            method=SymbolResolutionMethod.EXACT_QUALIFIED_NAME,
+            source_value="catalog.normalize_sku",
+        ),
+    )
+
+    result = _gatherer(source=source, occurrences=Occurrences([occurrence])).gather(plan)
+
+    assert [item.evidence_type for item in result.evidence] == [
+        "occurrence", "code_chunk"
+    ]
+    assert result.evidence[1].content == chunk.content
+    assert source.calls == [{
+        "company_id": "company-a",
+        "repository_id": "repo-a",
+        "terms": ["normalize_sku", "find_available"],
+    }]
+
+
 def test_call_site_navigation_rejects_source_chunks_outside_occurrence_range():
     occurrence = _occurrence_row()
     unrelated = _candidate(
