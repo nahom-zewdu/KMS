@@ -138,6 +138,41 @@ def _extract(
     return terms, paths, identifiers, qualified
 
 
+def _passage_retrieval_terms(terms: tuple[str, ...]) -> tuple[str, ...]:
+    """Add conservative code-identifier forms without changing the user query.
+
+    These variants are retrieval hints only. The original terms and query are
+    retained, and answer synthesis always receives the original question.
+    """
+    suffixes = (
+        ("ization", "ize"), ("isation", "ise"),
+        ("ation", ""), ("ment", ""),
+        ("ing", ""), ("ed", ""), ("s", ""),
+    )
+    expanded = list(terms)
+    for term in terms:
+        if term == "unavailable":
+            variants = ("available",)
+        else:
+            variants = ()
+            for suffix, replacement in suffixes:
+                if len(term) > len(suffix) + 3 and term.endswith(suffix):
+                    stem = term[:-len(suffix)] + replacement
+                    derived = [stem]
+                    if stem.endswith(("reserv", "defin", "calculat")):
+                        derived.append(stem + "e")
+                    if stem.endswith("calcul"):
+                        derived.append(stem + "ate")
+                    variants = tuple(value for value in derived if len(value) >= 4)
+                    break
+        for variant in variants:
+            if variant.casefold() not in {value.casefold() for value in expanded}:
+                expanded.append(variant)
+                if len(expanded) >= MAX_TERM_COUNT:
+                    return tuple(expanded)
+    return tuple(expanded[:MAX_TERM_COUNT])
+
+
 def _history_available(history: Sequence[Mapping[str, object]] | None) -> bool:
     if not isinstance(history, Sequence) or isinstance(history, (str, bytes)):
         return False
@@ -212,9 +247,15 @@ def classify_query(
     elif disposition is PlanDisposition.ABSTAIN:
         abstention_reason = "unsupported_query"
 
+    retrieval_terms = (
+        _passage_retrieval_terms(terms)
+        if intent is QueryIntent.PASSAGE_RETRIEVAL
+        else terms
+    )
+
     return QueryPlan(
         query=query, intent=intent, scope=scope, disposition=disposition,
-        terms=terms, file_paths=paths, identifiers=identifiers,
+        terms=retrieval_terms, file_paths=paths, identifiers=identifiers,
         qualified_names=qualified,
         conversation_refs=refs if intent is QueryIntent.FOLLOW_UP else (),
         ambiguity_reason=ambiguity_reason, abstention_reason=abstention_reason,
