@@ -189,6 +189,66 @@ def test_call_site_navigation_requires_resolved_symbol_and_returns_references_on
     }]
 
 
+def test_call_site_navigation_pairs_scip_reference_with_matching_source_chunk():
+    occurrence = _occurrence_row()
+    chunk = _candidate(
+        record_id="chunk-callsite",
+        content="def calculate_tax(subtotal):\n    return subtotal * TAX_RATE",
+        file_path="billing/routes.py",
+        start_line=7,
+        end_line=10,
+        start_byte=80,
+        end_byte=150,
+    )
+    source = Source([chunk])
+    occurrences = Occurrences([occurrence])
+    plan = _plan(
+        QueryIntent.CALL_SITE_NAVIGATION,
+        resolved_symbol=ResolvedScipSymbol(
+            symbol="scip-python billing.calculate_tax",
+            method=SymbolResolutionMethod.EXACT_QUALIFIED_NAME,
+            source_value="billing.calculate_tax",
+        ),
+    )
+
+    result = _gatherer(source=source, occurrences=occurrences).gather(plan)
+
+    assert [item.evidence_type for item in result.evidence] == [
+        "occurrence", "code_chunk"
+    ]
+    assert result.evidence[0].file_path == result.evidence[1].file_path == "billing/routes.py"
+    assert result.evidence[1].content == chunk.content
+    assert source.calls == [{
+        "company_id": "company-a",
+        "repository_id": "repo-a",
+        "terms": ["calculate_tax"],
+    }]
+
+
+def test_call_site_navigation_rejects_source_chunks_outside_occurrence_range():
+    occurrence = _occurrence_row()
+    unrelated = _candidate(
+        record_id="chunk-unrelated",
+        content="calculate_tax appears elsewhere in this file",
+        file_path="billing/routes.py",
+        start_line=20,
+        end_line=24,
+    )
+    source = Source([unrelated])
+    plan = _plan(
+        QueryIntent.CALL_SITE_NAVIGATION,
+        resolved_symbol=ResolvedScipSymbol(
+            symbol="scip-python billing.calculate_tax",
+            method=SymbolResolutionMethod.EXACT_QUALIFIED_NAME,
+            source_value="billing.calculate_tax",
+        ),
+    )
+
+    result = _gatherer(source=source, occurrences=Occurrences([occurrence])).gather(plan)
+
+    assert [item.evidence_type for item in result.evidence] == ["occurrence"]
+
+
 def test_non_ready_and_non_retrieval_intents_do_not_call_retrievers():
     source, symbols, occurrences = Source(), Symbols(), Occurrences()
     gatherer = _gatherer(source=source, symbols=symbols, occurrences=occurrences)
