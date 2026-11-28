@@ -354,3 +354,37 @@ def test_call_site_target_prefers_tax_calculator_over_subtotal_calculator():
 
     assert result.discovered
     assert result.selected.declaration["name"] == "calculate_tax"
+
+
+def test_call_site_target_selects_described_callee_not_caller():
+    source = (
+        "def calculate_subtotal(items):\\n"
+        '    """Calculate the invoice subtotal."""\\n'
+        "    return sum(items)\\n"
+        "\\n"
+        "def build_invoice(order):\\n"
+        '    subtotal = calculate_subtotal(order["items"])\\n'
+        "    return subtotal\\n"
+    )
+    chunks = _Chunks([_chunk("billing/invoice.py", source, 1, 7)])
+    symbols = _Symbols({
+        "billing/invoice.py": [
+            _row("calculate_subtotal", "calculate_subtotal",
+                 "billing/invoice.py", 1, 3),
+            _row("build_invoice", "build_invoice",
+                 "billing/invoice.py", 5, 7),
+        ]
+    })
+    retriever = DescriptiveSymbolCandidateRetriever(
+        source_chunks=chunks, symbols=symbols,
+    )
+
+    result = retriever.discover(_plan(
+        "Where does invoice construction call the subtotal calculator?",
+        ["invoice", "construction", "call", "subtotal", "calculator"],
+        QueryIntent.CALL_SITE_NAVIGATION,
+    ))
+
+    assert result.discovered
+    assert result.selected.declaration["name"] == "calculate_subtotal"
+    assert "subtotal" in result.selected.matched_terms
