@@ -19,7 +19,7 @@ import tree_sitter_python
 import tree_sitter_typescript
 
 
-EXTRACTOR_VERSION = "1"
+EXTRACTOR_VERSION = "2"
 _LANGUAGE_BINDINGS = {
     "Python": ("python", tree_sitter_python.language),
     "Go": ("go", tree_sitter_go.language),
@@ -52,6 +52,10 @@ class CodeSymbol:
     name: str
     qualified_name: str
     kind: str
+    name_start_line: int
+    name_end_line: int
+    name_start_byte: int
+    name_end_byte: int
     start_line: int
     end_line: int
     start_byte: int
@@ -260,6 +264,10 @@ class CodeSymbolExtractor:
                     name=name,
                     qualified_name=qualified_name,
                     kind=kind,
+                    name_start_line=name_node.start_point.row + 1,
+                    name_end_line=name_node.end_point.row + 1,
+                    name_start_byte=name_node.start_byte,
+                    name_end_byte=name_node.end_byte,
                     start_line=declaration_node.start_point.row + 1,
                     end_line=declaration_node.end_point.row + 1,
                     start_byte=declaration_node.start_byte,

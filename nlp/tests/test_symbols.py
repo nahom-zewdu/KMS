@@ -30,6 +30,20 @@ def build():
         ("build", "function"),
     ]
     assert result.symbols[0].start_line == 1
+    worker = result.symbols[0]
+    source_bytes = """@dataclass
+class Worker:
+    def run(self):
+        return True
+
+def build():
+    return Worker()
+""".encode("utf-8")
+    assert source_bytes[worker.name_start_byte:worker.name_end_byte] == b"Worker"
+    assert worker.name_start_line == worker.name_end_line == 2
+    run = result.symbols[1]
+    assert source_bytes[run.name_start_byte:run.name_end_byte] == b"run"
+    assert run.name_start_line == run.name_end_line == 3
 
 
 def test_go_symbols_distinguish_types_functions_and_receiver_methods():

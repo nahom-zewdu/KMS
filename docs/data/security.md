@@ -1,6 +1,6 @@
 # Data Security
 
-**Last audited:** 2026-11-14  
+**Last audited:** 2026-11-29  
 **Active Supabase project:** `iqafzuthrjfykfxndres`  
 **Audit mode:** read-only catalog, grants, function, data-integrity, and Security Advisor inspection
 
@@ -89,6 +89,31 @@ No live database DDL or data changes have been applied as part of this audit.
 - `supabase/migrations/20261114150000_enforce_company_tenant_isolation.sql` — tenant RLS/grant/RPC/constraint remediation; authored but not applied.
 - `supabase/migrations/20261114150000_enforce_company_tenant_isolation.sql` — authored remediation migration; not yet applied to live Supabase.
 
+
+## Verification update — 2026-11-29
+
+**Live database:** additive code-symbol schema is now synchronized with the current backend branch. Supabase records these applied migrations:
+
+- `20261128230040_add_code_symbol_persistence` — creates `public.code_symbols`, adds `repository_snapshots.symbol_count` and `symbol_validation`, validates snapshot ownership/revision, and restricts table access to `service_role`.
+- `20261128230046_add_code_symbol_name_spans` — adds nullable declaration-name span columns and their consistency constraint/index.
+
+The live catalog confirms `code_symbols` and all four nullable name-span columns exist. RLS is enabled. Only `postgres` and `service_role` have table grants; `anon` and `authenticated` have none. The two migrations are additive and do not constitute tenant-isolation remediation.
+
+**KRT-00 remains NOT DEPLOYED.** The live security advisor still reports 11 public tables with RLS disabled, including `repositories`, `codebase_files`, `codebase_modules`, `events`, `raw_data`, and `edges`. It also reports mutable search paths on `match_documents` and `search_edges_by_entity`, plus RLS-enabled tables without policies. Live catalog inspection confirms permissive `companies` and `entities` policies and an open `playbooks` policy. The current deployed `search_edges_by_entity(text,text[])` signature still lacks the company filter expected by the current caller.
+
+**Harness evidence is deliberately distinguished:**
+- The draft description for backend PR #22 reports a successful disposable PostgreSQL/pgvector harness run on its coordinated branch.
+- The 2026-11-29 local verification could not independently reproduce that run: no local PostgreSQL listener, Docker, or `TEST_DATABASE_URL` was available. The harness was not run in this verification.
+- The live tenant migration remains unapplied. Do not infer that PR #22's reported harness validates the exact current head or active production schema.
+
+**Current integration verification:**
+- Go API suite: passed on the approved local run.
+- NLP suite: blocked during collection by DNS failure resolving the configured Upstash Redis host; full suite status is unknown.
+- Frontend lint: passed.
+- Frontend build: failed at Next.js 16.4.3 security check. Next.js 16.4.5 is the November 2026 patched release for the 16.x line; upgrade and rerun the build before frontend release. No dependency upgrade has yet been committed.
+- Frontend test runner: none is configured.
+
+**Release gate:** no real multi-tenant customer data until KRT-00 has passed the disposable harness against the exact migration set, both coordinated PRs are reviewed together, the tenant migration is deliberately deployed, and post-deployment role/RPC checks pass. This audit is not evidence of exploitation.
 
 ## Pull request tracking
 

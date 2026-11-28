@@ -9,12 +9,17 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
+
+import pytest
 from statistics import mean
 from types import SimpleNamespace
 
 from codebase.source_chunk_indexer import SourceChunkIndexer
 from codebase.source_chunk_retriever import SourceChunkRetriever
+from codebase.scip_indexer import ScipIndexRunner
+from codebase.scip_occurrence_indexer import ScipOccurrenceIndexer
 from codebase.source_chunker import SourceChunker
 from codebase.symbol_indexer import CodeSymbolIndexer
 from query_engine.code_lexical import CodeLexicalRetriever
@@ -86,7 +91,11 @@ class MemoryQuery:
             key_fields = (
                 ("snapshot_id", "symbol_id")
                 if self.table_name == "code_symbols"
-                else ("snapshot_id", "chunk_id")
+                else (
+                    ("snapshot_id", "occurrence_id")
+                    if self.table_name == "code_symbol_occurrences"
+                    else ("snapshot_id", "chunk_id")
+                )
             )
             positions = {
                 tuple(row.get(key) for key in key_fields): index
@@ -154,6 +163,7 @@ class MemorySupabase:
             }],
             "code_symbols": [],
             "source_code_chunks": [],
+            "code_symbol_occurrences": [],
             "codebase_files": [],
         }
         self.write_attempts = 0
@@ -162,9 +172,21 @@ class MemorySupabase:
     def table(self, name):
         return MemoryQuery(self, name)
 
-    def rpc(self, *_args, **_kwargs):
+    def rpc(self, function_name, arguments):
         self.rpc_calls += 1
-        raise AssertionError("RPC is forbidden in the offline KRT-05 harness")
+
+        class _RpcCall:
+            def execute(_self):
+                if function_name != "refresh_snapshot_occurrence_validation":
+                    raise AssertionError(f"unexpected RPC: {function_name}")
+                rows = [
+                    row for row in self.rows["code_symbol_occurrences"]
+                    if row.get("snapshot_id") == arguments["p_snapshot_id"]
+                    and row.get("company_id") == arguments["p_company_id"]
+                ]
+                return SimpleNamespace(data=len(rows))
+
+        return _RpcCall()
 
 
 def _scope(candidate):
@@ -368,7 +390,7 @@ def test_task_separated_retrieval_benchmark_reports_per_query_results():
 
 
 
-def test_reviewed_krt05_cases_produce_offline_production_path_report():
+def test_reviewed_krt05_cases_produce_offline_production_path_report(tmp_path):
     """Capture a baseline report; a passing test does not imply benchmark acceptance."""
     evaluation_root = Path(__file__).parent / "fixtures" / "evaluation"
     dataset = load_benchmark(evaluation_root / "krt05_seed_v1.json")
@@ -416,8 +438,47 @@ def test_reviewed_krt05_cases_produce_offline_production_path_report():
         source_revision=_SOURCE_REVISION,
     )
 
+    # Call-site evaluation requires actual SCIP definitions and references.
+    # Build the index from the exact fixture source revision; never synthesize
+    # semantic occurrence rows from Tree-sitter declarations.
+    scip_python = shutil.which("scip-python")
+    scip_cli = shutil.which("scip")
+    if not scip_python or not scip_cli:
+        pytest.skip("SCIP Python and scip CLI are required for call-site evaluation")
+    scip_root = tmp_path / "krt05-scip-fixture"
+    for item in source_files:
+        target = scip_root / item["path"]
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(item["content"], encoding="utf-8")
+    scip_index = ScipIndexRunner(
+        indexer_argv=(
+            scip_python,
+            "index",
+            "{repository_root}",
+            "--project-name=kms-krt05-fixture",
+            "--project-version=1.0.0",
+        ),
+        indexer_name="scip-python",
+        scip_cli_argv=(scip_cli,),
+        timeout_seconds=180,
+        max_index_bytes=32 * 1024 * 1024,
+        max_json_bytes=64 * 1024 * 1024,
+        position_encoding_override=3,
+    ).run(
+        repository_root=scip_root,
+        source_revision=_SOURCE_REVISION,
+    )
+    ScipOccurrenceIndexer(database).persist(
+        scip_index,
+        repository_id=_REPOSITORY_ID,
+        snapshot_id=_SNAPSHOT_ID,
+        company_id=_COMPANY_ID,
+        source_revision=_SOURCE_REVISION,
+    )
+
     # Indexing writes are fixture setup, not query-time writes.
     database.write_attempts = 0
+    database.rpc_calls = 0
 
     class OfflineRedis:
         def publish(self, _channel, _message):
@@ -428,6 +489,8 @@ def test_reviewed_krt05_cases_produce_offline_production_path_report():
 
         def setex(self, *_args):
             return None
+
+    live_synthesis = os.getenv("KRT05_LIVE_SYNTHESIS") == "1"
 
     def deterministic_synthesizer(_question, evidence):
         first = evidence[0]
@@ -440,6 +503,12 @@ def test_reviewed_krt05_cases_produce_offline_production_path_report():
             }],
         }
 
+    if live_synthesis:
+        from query_engine.synthesizer import reasoning_synthesize_grounded
+        planned_synthesizer = reasoning_synthesize_grounded
+    else:
+        planned_synthesizer = deterministic_synthesizer
+
     forbidden_calls = {"adaptive_retrieval": 0, "legacy_synthesis": 0}
 
     def forbidden_fallback(*_args, **_kwargs):
@@ -451,9 +520,10 @@ def test_reviewed_krt05_cases_produce_offline_production_path_report():
             supabase=database,
             redis=OfflineRedis(),
             outcome_observer=observer,
-            planned_synthesizer=deterministic_synthesizer,
+            planned_synthesizer=planned_synthesizer,
             legacy_synthesizer=forbidden_fallback,
             offline_evaluation=True,
+            capture_evidence_content=live_synthesis,
         )
 
         def forbidden_adaptive_retrieval(*_args, **_kwargs):
@@ -473,7 +543,10 @@ def test_reviewed_krt05_cases_produce_offline_production_path_report():
         dataset,
         engine_factory,
         commit=commit,
-        environment="offline-multi-repository-fixture",
+        environment=(
+            "live-grounded-synthesis-multi-repository-fixture"
+            if live_synthesis else "offline-multi-repository-fixture"
+        ),
     )
     report_path = os.getenv("KRT05_REPORT_PATH")
     if report_path:
@@ -495,10 +568,11 @@ def test_reviewed_krt05_cases_produce_offline_production_path_report():
     assert by_id["seed-ambiguous-repository"]["abstain_reason"] == (
         "repository_scope_multiple_active_repositories"
     )
-    assert by_id["seed-followup-context"]["observed_route"] == "abstain"
+    assert by_id["seed-followup-context"]["observed_route"] == "clarification"
     assert by_id["seed-followup-context"]["observed_handler_route"] == "conversation_guard"
-    assert by_id["seed-followup-context"]["observed_disposition"] == "abstained"
-    assert "route_mismatch" in by_id["seed-followup-context"]["failures"]
+    assert by_id["seed-followup-context"]["observed_disposition"] == "clarification_requested"
+    assert by_id["seed-followup-context"]["raw_observed_disposition"] == "abstained"
+    assert "route_mismatch" not in by_id["seed-followup-context"]["failures"]
     assert database.rpc_calls == 0
     assert database.write_attempts == 0
     assert forbidden_calls == {"adaptive_retrieval": 0, "legacy_synthesis": 0}
@@ -506,3 +580,9 @@ def test_reviewed_krt05_cases_produce_offline_production_path_report():
         report["summary"]["failed_cases"] == 0
     )
     assert report["semantic_claim_support"]["status"] == "not_evaluated"
+    if live_synthesis:
+        assert all(
+            "content" in evidence
+            for outcome in report["outcomes"]
+            for evidence in outcome["evidence_items"]
+        )

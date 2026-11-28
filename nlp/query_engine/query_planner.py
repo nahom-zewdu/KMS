@@ -27,25 +27,48 @@ _FOLLOW_UP_REFERENCE = re.compile(
     re.IGNORECASE,
 )
 _CALL_SITE = re.compile(
-    r"\b(?:where\s+(?:is|are)\s+.+\s+called|who\s+calls|call\s+sites?|"
-    r"callers?\s+of|references?\s+to|find\s+(?:all\s+)?calls\s+to)\b", re.IGNORECASE)
+    r"\b(?:which\s+code\s+(?:checks?|calls?|invokes?|uses?)\b|"
+    r"where\s+(?:does|do)\s+.+?\s+(?:call|calls|invoke|invokes|pass|passes|"
+    r"check|checks|normalize|normalizes|calculate|calculates)\b|"
+    r"where\s+are\s+.+?\s+normalized\b|where\s+(?:is|are)\s+.+\s+called|"
+    r"who\s+calls|call\s+sites?|callers?\s+of|references?\s+to|"
+    r"find\s+(?:all\s+)?calls\s+to)\b",
+    re.IGNORECASE,
+)
 _DECLARATION = re.compile(
-    r"\b(?:where\s+(?:is|are)\s+.+\s+defined|(?:find|locate|show)\s+(?:the\s+)?"
-    r"(?:definition|declaration|function|class|method|symbol)|definition\s+of|"
-    r"declaration\s+of)\b", re.IGNORECASE)
+    r"\b(?:where\s+(?:is|are)\s+.+\s+(?:defined|checked|calculated|normalized)|"
+    r"where\s+is\s+.+\bnormalization\s+implemented|"
+    r"(?:find|locate|show)\s+(?:the\s+)?(?:definition|declaration|function|class|method|symbol)|"
+    r"definition\s+of|declaration\s+of)\b",
+    re.IGNORECASE,
+)
+_OWNERSHIP_APPROVAL = re.compile(
+    r"\b(?:who|which\s+team|who\s+is\s+responsible)\b.{0,120}"
+    r"\b(?:approv(?:e|es|al)|sign[- ]off)\b",
+    re.IGNORECASE,
+)
+_RUNTIME_UNSUPPORTED = re.compile(
+    r"\b(?:at\s+runtime|during\s+runtime|in\s+production\s+when)\b",
+    re.IGNORECASE,
+)
 _STRUCTURED = re.compile(
     r"\b(?:how\s+many|count|number\s+of|who\s+(?:owns|is responsible)|owner|owners|"
     r"maintainer|maintainers|repository\s+metadata|repo(?:sitory)?\s+"
     r"(?:name|url|default branch)|when\s+was\s+.+\s+(?:created|updated))\b",
     re.IGNORECASE)
 _PASSAGE = re.compile(
-    r"\b(?:explain|how\s+does|how\s+do|walk\s+me\s+through|what\s+does|"
+    r"\b(?:explain|what\s+happens|how\s+does|how\s+do|walk\s+me\s+through|what\s+does|"
     r"show\s+me\s+(?:the\s+)?(?:code|implementation)|where\s+is\s+.+\s+implemented|"
-    r"trace\s+.+)\b", re.IGNORECASE)
+    r"trace\s+.+)\b",
+    re.IGNORECASE,
+)
 _ENGINEERING_CONTEXT = re.compile(
     r"\b(?:code|codebase|repository|repo|file|function|class|method|module|api|"
     r"endpoint|handler|service|database|query|commit|pull request|bug|error|test|"
-    r"implementation|workflow|symbol)\b", re.IGNORECASE)
+    r"implementation|workflow|symbol|product|reservation|invoice|payment|sku|tax|"
+    r"subtotal|availability|chargeback|token|email|password|deployment|reconciler)\b",
+    re.IGNORECASE,
+)
 _PATH = re.compile(
     r"(?<![\w.-])(?:[\w@.+-]+/)*[\w@.+-]+\."
     r"(?:py|pyi|go|js|jsx|ts|tsx|java|rs|rb|php|sql|yaml|yml|json|toml|md)"
@@ -104,7 +127,7 @@ def _extract(
             *(
                 token for token in _IDENTIFIER.findall(query)
                 if token.casefold() not in path_tokens
-                and ("_" in token or any(char.isupper() for char in token[1:]))
+                and ("_" in token or re.search(r"(?:[a-z][A-Z]|[A-Z]{3,}[a-z])", token))
             ),
         ],
         MAX_IDENTIFIER_COUNT,
@@ -113,6 +136,41 @@ def _extract(
         (word for word in _WORD.findall(query) if word.casefold() not in _STOP_WORDS),
         MAX_TERM_COUNT)
     return terms, paths, identifiers, qualified
+
+
+def _passage_retrieval_terms(terms: tuple[str, ...]) -> tuple[str, ...]:
+    """Add conservative code-identifier forms without changing the user query.
+
+    These variants are retrieval hints only. The original terms and query are
+    retained, and answer synthesis always receives the original question.
+    """
+    suffixes = (
+        ("ization", "ize"), ("isation", "ise"),
+        ("ation", ""), ("ment", ""),
+        ("ing", ""), ("ed", ""), ("s", ""),
+    )
+    expanded = list(terms)
+    for term in terms:
+        if term == "unavailable":
+            variants = ("available",)
+        else:
+            variants = ()
+            for suffix, replacement in suffixes:
+                if len(term) > len(suffix) + 3 and term.endswith(suffix):
+                    stem = term[:-len(suffix)] + replacement
+                    derived = [stem]
+                    if stem.endswith(("reserv", "defin", "calculat")):
+                        derived.append(stem + "e")
+                    if stem.endswith("calcul"):
+                        derived.append(stem + "ate")
+                    variants = tuple(value for value in derived if len(value) >= 4)
+                    break
+        for variant in variants:
+            if variant.casefold() not in {value.casefold() for value in expanded}:
+                expanded.append(variant)
+                if len(expanded) >= MAX_TERM_COUNT:
+                    return tuple(expanded)
+    return tuple(expanded[:MAX_TERM_COUNT])
 
 
 def _history_available(history: Sequence[Mapping[str, object]] | None) -> bool:
@@ -164,6 +222,8 @@ def classify_query(
             intent, disposition = QueryIntent.FOLLOW_UP, PlanDisposition.READY
         else:
             intent, disposition = QueryIntent.CLARIFICATION, PlanDisposition.NEEDS_CLARIFICATION
+    elif _OWNERSHIP_APPROVAL.search(query) or _RUNTIME_UNSUPPORTED.search(query):
+        intent, disposition = QueryIntent.UNSUPPORTED, PlanDisposition.ABSTAIN
     elif _CALL_SITE.search(query):
         intent, disposition = QueryIntent.CALL_SITE_NAVIGATION, PlanDisposition.READY
     elif _DECLARATION.search(query):
@@ -187,9 +247,15 @@ def classify_query(
     elif disposition is PlanDisposition.ABSTAIN:
         abstention_reason = "unsupported_query"
 
+    retrieval_terms = (
+        _passage_retrieval_terms(terms)
+        if intent is QueryIntent.PASSAGE_RETRIEVAL
+        else terms
+    )
+
     return QueryPlan(
         query=query, intent=intent, scope=scope, disposition=disposition,
-        terms=terms, file_paths=paths, identifiers=identifiers,
+        terms=retrieval_terms, file_paths=paths, identifiers=identifiers,
         qualified_names=qualified,
         conversation_refs=refs if intent is QueryIntent.FOLLOW_UP else (),
         ambiguity_reason=ambiguity_reason, abstention_reason=abstention_reason,

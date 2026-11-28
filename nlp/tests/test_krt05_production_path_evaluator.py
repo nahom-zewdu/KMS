@@ -61,7 +61,7 @@ def test_production_evaluator_records_actual_structured_route():
     assert outcome["evidence_provenance"] == "not_available_for_route"
 
 
-def test_production_evaluator_does_not_promote_follow_up_guard_to_handler():
+def test_production_evaluator_scores_follow_up_guard_as_clarification():
     dataset, case = _one_case("seed-followup-context")
 
     def factory(observer):
@@ -81,11 +81,12 @@ def test_production_evaluator_does_not_promote_follow_up_guard_to_handler():
     report = evaluate_production_path(dataset, factory, commit="abc123")
     outcome = report["outcomes"][0]
 
-    assert outcome["observed_route"] == "abstain"
+    assert outcome["observed_route"] == "clarification"
     assert outcome["observed_handler_route"] == "conversation_guard"
-    assert outcome["observed_disposition"] == "abstained"
-    assert not outcome["passed"]
-    assert "route_mismatch" in outcome["failures"]
+    assert outcome["observed_disposition"] == "clarification_requested"
+    assert outcome["raw_observed_disposition"] == "abstained"
+    assert outcome["passed"]
+    assert "route_mismatch" not in outcome["failures"]
 
 
 def test_production_evaluator_marks_missing_telemetry_unobserved():
@@ -248,7 +249,8 @@ def test_production_evaluator_scores_final_disposition_separately_from_handler_r
     from evaluation.production_path_evaluator import _observed_route
 
     assert _observed_route({"route": "planned_query", "outcome": "abstained"}, "abstain") == "abstain"
-    assert _observed_route({"route": "conversation_guard", "outcome": "abstained"}, "conversation_handler") == "conversation_guard"
+    assert _observed_route({"route": "conversation_guard", "outcome": "abstained", "reason": "conversation_context_unresolved"}, "clarification") == "clarification"
+    assert _observed_route({"route": "conversation_guard", "outcome": "abstained", "reason": "ambiguous_follow_up"}, "conversation_handler") == "conversation_guard"
     assert _observed_route({"route": "planned_query", "outcome": "answered"}, "planned_query") == "planned_query"
 
 
@@ -262,3 +264,46 @@ def test_write_report_produces_parseable_json_with_real_newline(tmp_path):
     raw = path.read_text(encoding="utf-8")
     assert raw.endswith("\n")
     assert json.loads(raw) == {"summary": {"passed_cases": 1}}
+
+
+def test_production_evaluator_preserves_claim_text_and_citation_links():
+    dataset, case = _one_case("seed-decl-01")
+    evidence_id = "evidence:fixture-claim"
+
+    def factory(observer):
+        return _FakeEngine(
+            observer,
+            {
+                "query_id": f"krt05:{case.id}",
+                "route": "planned_query",
+                "outcome": "answered",
+                "reason": None,
+                "intent": "declaration_discovery",
+                "evidence_count": 1,
+                "evidence": [{
+                    "evidence_id": evidence_id,
+                    "company_id": case.scope.company_id,
+                    "repository_id": case.scope.repository_id,
+                    "snapshot_id": case.scope.snapshot_id,
+                    "source_revision": case.scope.source_revision,
+                }],
+            },
+            {
+                "answer": "The request handler validates the invoice payload.",
+                "abstain_reason": None,
+                "claims": [{
+                    "claim_id": "claim-invoice-validation",
+                    "text": "The request handler validates the invoice payload.",
+                    "evidence_ids": [evidence_id],
+                }],
+            },
+        )
+
+    report = evaluate_production_path(dataset, factory, commit="abc123")
+    outcome = report["outcomes"][0]
+
+    assert outcome["claims"] == [{
+        "claim_id": "claim-invoice-validation",
+        "claim_text": "The request handler validates the invoice payload.",
+        "cited_evidence_ids": [evidence_id],
+    }]
