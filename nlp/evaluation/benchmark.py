@@ -32,6 +32,7 @@ ExpectedRoute = Literal[
     "abstain",
     "structured_handler",
     "conversation_handler",
+    "clarification",
     "legacy_unsupported",
 ]
 AbstentionCategory = Literal[
@@ -102,6 +103,7 @@ class BenchmarkCase(BenchmarkModel):
             },
             "structured_handler": {"structured_fact"},
             "conversation_handler": {"follow_up", "clarification", "courtesy"},
+            "clarification": {"follow_up", "clarification"},
             "legacy_unsupported": {"unsupported"},
             "abstain": {
                 "declaration_discovery", "call_site_navigation", "passage_retrieval",
