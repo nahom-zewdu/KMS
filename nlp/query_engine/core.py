@@ -44,12 +44,16 @@ class QueryEngine:
         planned_synthesizer=None,
         legacy_synthesizer=None,
         offline_evaluation: bool = False,
+        capture_evidence_content: bool = False,
     ):
         self.supabase = supabase
         self.redis = redis
         self.outcome_observer = outcome_observer
         self.legacy_synthesizer = legacy_synthesizer
         self.offline_evaluation = bool(offline_evaluation)
+        # Raw source text is excluded from normal telemetry. Enable only for
+        # explicitly authorized local synthesis evaluation artifacts.
+        self.capture_evidence_content = bool(capture_evidence_content)
         self.cache = QueryCache(redis)
         self.retriever = AdaptiveRetriever(supabase)
         self.repository_scope_resolver = TrustedRepositoryScopeResolver(supabase)
@@ -116,6 +120,7 @@ class QueryEngine:
                     "source": item.source,
                     "record_id": item.record_id,
                     "retriever": item.retriever,
+                    **({"content": item.content} if self.capture_evidence_content else {}),
                 }
                 for item in (evidence_items or [])
             ],
