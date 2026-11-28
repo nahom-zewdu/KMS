@@ -43,6 +43,30 @@ def _observed_disposition(event: Mapping[str, Any]) -> str:
     return str(event.get("outcome") or "unobserved")
 
 
+def _observed_claims(answer: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """Preserve generated claim text and citation links for independent review."""
+    raw_claims = answer.get("claims") or []
+    if not isinstance(raw_claims, list):
+        return []
+    claims: list[dict[str, Any]] = []
+    for index, claim in enumerate(raw_claims, start=1):
+        if not isinstance(claim, Mapping):
+            continue
+        text = claim.get("text") or claim.get("claim_text") or claim.get("claim")
+        evidence_ids = claim.get("evidence_ids") or []
+        if not isinstance(evidence_ids, list):
+            evidence_ids = []
+        claims.append({
+            "claim_id": str(claim.get("claim_id") or f"claim-{index}"),
+            "claim_text": str(text or ""),
+            "cited_evidence_ids": [
+                str(evidence_id) for evidence_id in evidence_ids
+                if isinstance(evidence_id, str)
+            ],
+        })
+    return claims
+
+
 def evaluate_production_path(
     dataset: Any,
     engine_factory: EngineFactory,
@@ -183,6 +207,7 @@ def evaluate_production_path(
             "structured_source_company_id": source_company_id,
             "citation_ids": sorted(citation_ids),
             "unknown_citation_ids": unknown_citations,
+            "claims": _observed_claims(answer),
             "execution_error": execution_error,
             "passed": not failures,
             "failures": failures,
