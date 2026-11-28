@@ -1072,14 +1072,14 @@ The offline planned-query report now includes a SHA-256 fingerprint of the exact
 ## KRT-05 production-path acceptance checkpoint — 2026-11-28
 
 **Branch:** `feat/krt-05-hybrid-answerability`  
-**Status:** IMPLEMENTED — acceptance review in progress; not ACCEPTED (23/24 production-path seed cases pass)  
+**Status:** IMPLEMENTED — acceptance review in progress; not ACCEPTED (23/24 production-path seed cases pass; remaining case is a route-contract mismatch)  
 **Latest evaluated implementation commit:** `15cc69857e0cfb088151ace57a0f24195d7efc09` (call-site target fix; report metadata records evaluator execution commit `d06f5db0a2b4ce5534cdf2413e7a9a58061dfb48`)  
 **Latest report:** `nlp/artifacts/evaluation/krt05-production-path-with-scip-v2.json`  
 **Current branch head at checkpoint update:** `8baf32e3da0b343b0b1dcd3a4504c904e33b8870`
 
 ### Verified evidence
 
-- Production-path offline evaluation executed all **24/24 reviewed seed cases** with **23 passed / 1 failed (95.8%)** and zero execution errors. This is above the numeric 90% threshold, but the overall acceptance flag remains false because the follow-up route contract still fails.
+- Production-path offline evaluation executed all **24/24 reviewed seed cases** with **23 passed / 1 failed (95.8%)** and zero execution errors. This is above the numeric 90% threshold, but the overall acceptance flag remains false because the follow-up route contract is not yet represented accurately by the evaluator.
 - **Zero evidence-provenance violations** and **zero citation-membership violations** were reported.
 - The report is synthetic/offline evidence only. It does not establish production generalization, semantic claim support, live database/RLS behavior, or production telemetry quality.
 - User-reported local verification after the call-site target fix: focused target-discovery/symbol-resolution/production-path integration suite **30 passed**; full NLP suite **525 passed, 8 skipped, 6 warnings, 4 subtests passed**. These are user-run local results, not CI results.
@@ -1088,7 +1088,7 @@ The offline planned-query report now includes a SHA-256 fingerprint of the exact
 ### Remaining acceptance blockers
 
 1. **`seed-call-04` — RESOLVED in the call-site target-discovery fix.** The query had selected caller `build_invoice()` rather than described callee `calculate_subtotal()`. Commit `15cc698` changes call-site target phrase extraction; regression test `58017f6` covers the caller/callee distinction. The 23/24 report no longer lists this case as failed. Exact SCIP symbol and provenance checks remain unchanged.
-2. **`seed-followup-context` — route-contract mismatch.** The reviewed seed expects `conversation_handler`; the observed path is `conversation_guard` followed by abstention (`conversation_context_unresolved`). Decide explicitly whether the supported contract is a clarification response or a real context/reference-resolving handler. Do not count a guard as a handler and do not weaken fail-closed behavior merely to improve the score.
+2. **`seed-followup-context` — clarification behavior is correct; route taxonomy is unresolved.** The reviewed case's required fact says: resolve only against an explicit prior conversation reference or ask for clarification. The engine currently takes the safe second option and returns a user-facing clarification request, while emitting `route=conversation_guard`, `outcome=abstained`, `reason=conversation_context_unresolved`. The evaluator expects `conversation_handler`, so it fails route equality even though the required clarification behavior is present. Do not relabel the guard as a handler. Obtain an explicit reviewer decision on whether to introduce a distinct `clarification` route/disposition (preferred), or to retain the strict failure until a real reference-resolving handler exists. Do not silently change the reviewed fixture.
 3. **Semantic claim support remains unreviewed.** The claim-review annotation fixture is empty. Citation membership is not entailment.
 4. **Human usefulness and production behavior remain unverified.** The 24-case synthetic seed is a regression smoke set, not a representative quality benchmark.
 
