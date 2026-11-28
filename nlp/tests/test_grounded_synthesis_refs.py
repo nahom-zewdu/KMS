@@ -118,6 +118,7 @@ def test_grounded_synthesizer_prompt_requires_exact_identifiers_and_explicit_cal
     assert "Preserve identifiers exactly as written" in prompt
     assert "does not by itself prove which function calls it" in prompt
     assert "Assert a caller-to-callee relationship only when cited evidence explicitly shows" in prompt
+    assert "Claims about execution order or arguments require evidence" in prompt
 
 
 def test_grounded_synthesizer_prompt_restricts_control_flow_and_negative_claims(monkeypatch):
