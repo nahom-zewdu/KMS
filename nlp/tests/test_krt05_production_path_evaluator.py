@@ -264,3 +264,46 @@ def test_write_report_produces_parseable_json_with_real_newline(tmp_path):
     raw = path.read_text(encoding="utf-8")
     assert raw.endswith("\n")
     assert json.loads(raw) == {"summary": {"passed_cases": 1}}
+
+
+def test_production_evaluator_preserves_claim_text_and_citation_links():
+    dataset, case = _one_case("seed-decl-01")
+    evidence_id = "evidence:fixture-claim"
+
+    def factory(observer):
+        return _FakeEngine(
+            observer,
+            {
+                "query_id": f"krt05:{case.id}",
+                "route": "planned_query",
+                "outcome": "answered",
+                "reason": None,
+                "intent": "declaration_discovery",
+                "evidence_count": 1,
+                "evidence": [{
+                    "evidence_id": evidence_id,
+                    "company_id": case.scope.company_id,
+                    "repository_id": case.scope.repository_id,
+                    "snapshot_id": case.scope.snapshot_id,
+                    "source_revision": case.scope.source_revision,
+                }],
+            },
+            {
+                "answer": "The request handler validates the invoice payload.",
+                "abstain_reason": None,
+                "claims": [{
+                    "claim_id": "claim-invoice-validation",
+                    "text": "The request handler validates the invoice payload.",
+                    "evidence_ids": [evidence_id],
+                }],
+            },
+        )
+
+    report = evaluate_production_path(dataset, factory, commit="abc123")
+    outcome = report["outcomes"][0]
+
+    assert outcome["claims"] == [{
+        "claim_id": "claim-invoice-validation",
+        "claim_text": "The request handler validates the invoice payload.",
+        "cited_evidence_ids": [evidence_id],
+    }]
