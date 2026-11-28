@@ -272,11 +272,26 @@ class DescriptiveSymbolCandidateRetriever:
         """
         if plan.intent is not QueryIntent.CALL_SITE_NAVIGATION:
             return terms
-        target_phrase = re.split(
-            r"\b(?:before|from|after)\b",
-            plan.query.casefold(),
-            maxsplit=1,
-        )[0]
+        normalized_query = plan.query.casefold()
+        callee_match = re.search(
+            r"\b(?:call|calls|calling|invoke|invokes|invoked|invoking)\s+(?:to\s+)?",
+            normalized_query,
+        )
+        if callee_match:
+            # In "where does X call the Y calculator?", X is caller context;
+            # the requested call-site target is the callee described after
+            # the invocation verb. Stop before trailing argument/order clauses.
+            target_phrase = re.split(
+                r"\b(?:before|from|after|with|using|that|which)\b",
+                normalized_query[callee_match.end():],
+                maxsplit=1,
+            )[0]
+        else:
+            target_phrase = re.split(
+                r"\b(?:before|from|after)\b",
+                normalized_query,
+                maxsplit=1,
+            )[0]
         target_words = {
             word.casefold() for word in _WORD.findall(target_phrase)
         }
