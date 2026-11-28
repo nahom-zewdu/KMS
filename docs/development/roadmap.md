@@ -1101,3 +1101,14 @@ The offline planned-query report now includes a SHA-256 fingerprint of the exact
 6. Complete independent generated-claim/evidence review before making a semantic-quality acceptance claim.
 
 **Merge gate:** no consolidated KRT-05 PR or merge until the two observed failures have explicit, tested resolutions and the remaining acceptance limits are accurately documented.
+
+
+### KRT-05 follow-up clarification contract — 2026-11-28
+
+**Status:** CONTRACT UPDATED — local verification pending; production-path acceptance not yet re-run.
+
+The reviewed `seed-followup-context` case now expects a distinct `clarification` route. The engine still emits the actual `conversation_guard` handler route and raw `abstained` outcome when an explicit conversation reference cannot be resolved. The evaluator normalizes this specific `conversation_context_unresolved` guard outcome to `observed_route=clarification` and `observed_disposition=clarification_requested`, while preserving `raw_observed_disposition=abstained` and `observed_handler_route=conversation_guard`.
+
+This is not a successful conversation-reference resolution and must not be described as `conversation_handler`. The guard remains fail-closed, returns no evidence, and must not fall through to unrelated retrieval. The benchmark dataset version is bumped to 1.1.0 to record the route-contract change; its reviewed case rationale records the decision. Implementation, evaluator, fixture, and tests are committed separately by file.
+
+**Remaining KRT-05 work:** run the focused evaluator/production integration tests and full NLP suite; regenerate the production-path report against the current commit; independently review semantic claim support; then assess the full acceptance gates. This contract change alone does not accept KRT-05.
