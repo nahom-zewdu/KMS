@@ -1082,7 +1082,7 @@ The offline planned-query report now includes a SHA-256 fingerprint of the exact
 - **Zero evidence-provenance violations** and **zero citation-membership violations** were reported.
 - The report is synthetic/offline evidence only. It does not establish production generalization, semantic claim support, live database/RLS behavior, or production telemetry quality.
 - User-reported local verification at the evaluated revision: focused KRT-05/query-engine suite **76 passed**; full NLP suite **524 passed, 8 skipped, 6 warnings, 4 subtests passed**.
-- The branch's SCIP diagnostic independently indexed the exact `mini_repo_v2` fixture and emitted the expected `calculate_subtotal()` reference from `billing/invoice.py` line 14. This establishes that SCIP can produce the call-site occurrence; it does **not yet identify which downstream stage drops it**.
+- A standalone SCIP diagnostic over `mini_repo_v2` emitted the expected `calculate_subtotal()` reference from `billing/invoice.py` line 14. However, that diagnostic used project name `kms-krt05-debug`, while the benchmark uses `kms-krt05-fixture`; SCIP symbol identities include project identity. The diagnostic therefore confirms source-level occurrence generation, but is not yet an exact-symbol comparison with the benchmark. Repeat using the benchmark's exact indexer arguments before attributing the failure to a downstream retrieval stage.
 
 ### Remaining acceptance blockers
 
