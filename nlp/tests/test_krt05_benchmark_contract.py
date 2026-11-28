@@ -23,7 +23,7 @@ def test_seed_dataset_loads_with_unique_cases_and_explicit_scope():
 
     assert dataset.schema_version == 1
     assert dataset.dataset_id == "kms-krt05-end-to-end-seed"
-    assert dataset.dataset_version == "1.0.0"
+    assert dataset.dataset_version == "1.1.0"
     assert len(dataset.cases) == 24
     assert len({case.id for case in dataset.cases}) == 24
     assert all(case.scope.company_id == dataset.default_scope.company_id for case in dataset.cases)
