@@ -19,7 +19,7 @@ import tree_sitter_python
 import tree_sitter_typescript
 
 
-EXTRACTOR_VERSION = "1"
+EXTRACTOR_VERSION = "2"
 _LANGUAGE_BINDINGS = {
     "Python": ("python", tree_sitter_python.language),
     "Go": ("go", tree_sitter_go.language),
