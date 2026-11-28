@@ -123,8 +123,11 @@ Return JSON only with this exact shape:
 Every factual claim must cite one or more exact ref labels from the supplied
 records. Use only labels such as E1, E2, and so on that appear in the evidence.
 Never invent refs, files, people, behavior, or facts. If evidence is insufficient,
-return an empty claims array and confidence "low". Keep at most 12 claims and cite
-no more than 5 records per claim.
+return an empty claims array and confidence "low". Return only the claims needed
+to answer the question directly: usually 1-3 concise claims, and never more than
+5. Do not produce exhaustive inventories, repeat the same fact in multiple forms,
+or turn each supporting detail into a separate claim. Cite no more than 5 records
+per claim.
 
 Question:
 {question[:4000]}
