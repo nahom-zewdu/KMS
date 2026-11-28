@@ -215,3 +215,24 @@ def test_explicit_symbol_shaped_names_remain_identifiers(query, identifier):
 
     assert identifier in plan.identifiers
 
+
+
+def test_passage_retrieval_adds_bounded_code_aware_terms_without_rewriting_query():
+    query = "What happens when a product is unavailable for reservation?"
+    plan = classify_query(query, scope=SCOPE)
+
+    assert plan.intent is QueryIntent.PASSAGE_RETRIEVAL
+    assert plan.query == query
+    assert {"unavailable", "reservation", "reserve", "available"} <= set(plan.terms)
+    assert len(plan.terms) <= 20
+
+
+def test_non_passage_intents_do_not_receive_passage_term_expansion():
+    plan = classify_query(
+        "Where is the product reservation operation defined?",
+        scope=SCOPE,
+    )
+
+    assert plan.intent is QueryIntent.DECLARATION_DISCOVERY
+    assert "reserve" not in plan.terms
+    assert "available" not in plan.terms
