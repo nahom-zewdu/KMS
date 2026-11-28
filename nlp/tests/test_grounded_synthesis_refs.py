@@ -101,3 +101,38 @@ def test_grounded_synthesizer_prompt_limits_narrow_answers_to_few_claims(monkeyp
     assert "5." in captured["prompt"]
     assert "Do not produce exhaustive inventories" in captured["prompt"]
     assert "Do not" in captured["prompt"]
+
+
+def test_grounded_synthesizer_prompt_requires_exact_identifiers_and_explicit_calls(monkeypatch):
+    captured = {}
+
+    def fake_llm(prompt, **kwargs):
+        captured["prompt"] = prompt
+        return json.dumps({"confidence": "low", "claims": []})
+
+    monkeypatch.setattr(synthesizer, "llm_infer", fake_llm)
+
+    synthesizer.reasoning_synthesize_grounded("Who calls this function?", [_evidence()])
+
+    prompt = captured["prompt"]
+    assert "Preserve identifiers exactly as written" in prompt
+    assert "does not by itself prove which function calls it" in prompt
+    assert "Assert a caller-to-callee relationship only when cited evidence explicitly shows" in prompt
+
+
+def test_grounded_synthesizer_prompt_restricts_control_flow_and_negative_claims(monkeypatch):
+    captured = {}
+
+    def fake_llm(prompt, **kwargs):
+        captured["prompt"] = prompt
+        return json.dumps({"confidence": "low", "claims": []})
+
+    monkeypatch.setattr(synthesizer, "llm_infer", fake_llm)
+
+    synthesizer.reasoning_synthesize_grounded("What happens when this fails?", [_evidence()])
+
+    prompt = captured["prompt"]
+    assert "distinguish what a specific branch or function does" in prompt
+    assert "Helper existence is not call evidence" in prompt
+    assert 'For negative claims ("never", "does not call", "is not used")' in prompt
+    assert "answer only that part" in prompt
