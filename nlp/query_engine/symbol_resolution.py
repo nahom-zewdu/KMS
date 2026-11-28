@@ -175,13 +175,20 @@ class ConservativeScipSymbolResolver:
     def _same_source_range(
         declaration: dict[str, Any], occurrence: dict[str, Any]
     ) -> bool:
-        """Require exact file-relative byte and line ranges, not approximate overlap."""
-        fields = ("start_byte", "end_byte", "start_line", "end_line")
+        """Match SCIP's identifier token to the syntax extractor's exact name span."""
+        fields = (
+            ("name_start_byte", "start_byte"),
+            ("name_end_byte", "end_byte"),
+            ("name_start_line", "start_line"),
+            ("name_end_line", "end_line"),
+            ("content_hash", "content_hash"),
+            ("source_revision", "source_revision"),
+        )
         return all(
-            declaration.get(field) is not None
-            and occurrence.get(field) is not None
-            and declaration.get(field) == occurrence.get(field)
-            for field in fields
+            declaration.get(declaration_field) is not None
+            and occurrence.get(occurrence_field) is not None
+            and declaration.get(declaration_field) == occurrence.get(occurrence_field)
+            for declaration_field, occurrence_field in fields
         )
 
     @staticmethod
