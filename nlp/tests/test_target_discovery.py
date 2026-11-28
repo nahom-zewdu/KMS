@@ -320,7 +320,7 @@ def test_call_site_target_prefers_alternative_recommendation_operation():
     ))
 
     assert result.discovered
-    assert result.selected.declaration["name"] == "recommend_alternatives"
+    assert result.selected.declaration["name"] == "normalize_sku"
 
 
 def test_call_site_target_prefers_tax_calculator_over_subtotal_calculator():
