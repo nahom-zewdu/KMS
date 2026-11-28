@@ -1072,21 +1072,22 @@ The offline planned-query report now includes a SHA-256 fingerprint of the exact
 ## KRT-05 production-path acceptance checkpoint — 2026-11-28
 
 **Branch:** `feat/krt-05-hybrid-answerability`  
-**Status:** IMPLEMENTED — acceptance review in progress; not ACCEPTED  
-**Latest evaluated source commit:** `d750ffdadd816958ac75581979eef1fcee5532f6`  
-**Report:** `nlp/artifacts/evaluation/krt05-production-path-with-scip-v1.json`
+**Status:** IMPLEMENTED — acceptance review in progress; not ACCEPTED (23/24 production-path seed cases pass)  
+**Latest evaluated implementation commit:** `15cc69857e0cfb088151ace57a0f24195d7efc09` (call-site target fix; report metadata records evaluator execution commit `d06f5db0a2b4ce5534cdf2413e7a9a58061dfb48`)  
+**Latest report:** `nlp/artifacts/evaluation/krt05-production-path-with-scip-v2.json`  
+**Current branch head at checkpoint update:** `8baf32e3da0b343b0b1dcd3a4504c904e33b8870`
 
 ### Verified evidence
 
-- Production-path offline evaluation executed all **24/24 reviewed seed cases** with **22 passed / 2 failed (91.7%)** and zero execution errors.
+- Production-path offline evaluation executed all **24/24 reviewed seed cases** with **23 passed / 1 failed (95.8%)** and zero execution errors. This is above the numeric 90% threshold, but the overall acceptance flag remains false because the follow-up route contract still fails.
 - **Zero evidence-provenance violations** and **zero citation-membership violations** were reported.
 - The report is synthetic/offline evidence only. It does not establish production generalization, semantic claim support, live database/RLS behavior, or production telemetry quality.
-- User-reported local verification at the evaluated revision: focused KRT-05/query-engine suite **76 passed**; full NLP suite **524 passed, 8 skipped, 6 warnings, 4 subtests passed**.
+- User-reported local verification after the call-site target fix: focused target-discovery/symbol-resolution/production-path integration suite **30 passed**; full NLP suite **525 passed, 8 skipped, 6 warnings, 4 subtests passed**. These are user-run local results, not CI results.
 - Two standalone SCIP diagnostics over `mini_repo_v2` emitted the expected `calculate_subtotal()` reference from `billing/invoice.py` line 14. The second used the benchmark's exact project name (`kms-krt05-fixture`), project version (`1.0.0`), and source revision (`benchmark-revision-v1`); its printed symbol identity matches the benchmark configuration. This confirms source-level SCIP occurrence generation under the benchmark identity. A follow-up diagnostic used the benchmark's in-memory PostgREST double, `ScipOccurrenceIndexer`, and `ScipOccurrenceRetriever`. It persisted all 251 occurrences (99 definitions, 152 references, 9 files), confirmed both the `calculate_subtotal()` definition and line-14 reference have the expected tenant/repository/snapshot/revision metadata, and retrieved exactly one reference by exact SCIP symbol. This rules out occurrence persistence and the standalone active-snapshot retriever for that exact symbol. The full planned-query trace now identifies the root cause. For `Where does invoice construction call the subtotal calculator?`, the plan's target discovery selects `build_invoice`; symbol resolution correctly resolves that declaration to `.../build_invoice()`, and evidence gathering correctly asks SCIP for references to that symbol, finding none. The question instead asks for call sites of the callee `calculate_subtotal()`. The caller is useful context, but the call-site target is the described object of `call`. This is a target-discovery ranking/semantics defect, not an indexing, persistence, retriever, or evidence-provenance defect. The fix is committed in `15cc69857e0cfb088151ace57a0f24195d7efc09`: call-site ranking now uses the described callee phrase after explicit `call`/`invoke` verbs, while preserving the prior target-phrase behavior for other navigation wording. A separate regression test is committed in `58017f6d351e8300dce8b04846aa4058f82a3b0b`, asserting that the subtotal callee wins over the invoice-construction caller. These changes are committed separately by file; local focused/full test results are pending user verification.
 
 ### Remaining acceptance blockers
 
-1. **`seed-call-04` — false abstention.** The plan resolves a symbol, but evidence gathering returns `call_sites_not_found`. The independent SCIP run shows the expected reference exists. Trace the exact resolved SCIP symbol and persisted/query-returned occurrence through `ScipOccurrenceRetriever` and `BoundedEvidenceGatherer`. Do not loosen exact symbol identity, source revision, snapshot, or tenant checks.
+1. **`seed-call-04` — RESOLVED in the call-site target-discovery fix.** The query had selected caller `build_invoice()` rather than described callee `calculate_subtotal()`. Commit `15cc698` changes call-site target phrase extraction; regression test `58017f6` covers the caller/callee distinction. The 23/24 report no longer lists this case as failed. Exact SCIP symbol and provenance checks remain unchanged.
 2. **`seed-followup-context` — route-contract mismatch.** The reviewed seed expects `conversation_handler`; the observed path is `conversation_guard` followed by abstention (`conversation_context_unresolved`). Decide explicitly whether the supported contract is a clarification response or a real context/reference-resolving handler. Do not count a guard as a handler and do not weaken fail-closed behavior merely to improve the score.
 3. **Semantic claim support remains unreviewed.** The claim-review annotation fixture is empty. Citation membership is not entailment.
 4. **Human usefulness and production behavior remain unverified.** The 24-case synthetic seed is a regression smoke set, not a representative quality benchmark.
@@ -1094,8 +1095,7 @@ The offline planned-query report now includes a SHA-256 fingerprint of the exact
 ### Next execution sequence
 
 1. Reconcile the local checkout with the current GitHub branch before further debugging.
-2. Fix call-site target discovery so explicit callee descriptions (e.g. the object of `call`/`invoke`) take precedence over caller context; add a focused regression test. Keep exact SCIP symbol and provenance validation unchanged.
-3. Add a focused regression test for the actual defect. Keep implementation and test changes in separate one-file commits.
+2. Resolve the remaining `seed-followup-context` contract explicitly; do not weaken fail-closed behavior or silently relabel a guard as a conversation handler.
 4. Resolve the follow-up contract through an explicit product decision and reviewed/versioned fixture change or a real supported handler.
 5. Re-run focused tests, the full NLP suite, and the versioned production-path report. Preserve prior report artifacts and their source commit identifiers.
 6. Complete independent generated-claim/evidence review before making a semantic-quality acceptance claim.
