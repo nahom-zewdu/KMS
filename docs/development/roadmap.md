@@ -6,10 +6,10 @@
 > Current Ramp runtime: `docs/architecture/ramp.md`.
 > Scoring spec vs implemented subset: `docs/product/ramp-candidate-scoring.md`.
 
-**Last updated:** 2026-11-28
+**Last updated:** 2026-11-29
 **Current branch:** `feat/krt-05-hybrid-answerability`
-**Current milestone:** KRT-05 acceptance review
-**Current objective:** Close KRT-05 with an evidence-based acceptance review; preserve explicit limits where human-reviewed quality labels and production telemetry are absent.
+**Current milestone:** Integration and release-readiness
+**Current objective:** Integrate the code-intelligence/evaluation branch into `feat/krt-05-evaluation`, keep KRT-05 explicitly deferred, and close the verified Supabase schema/security and frontend dependency gaps before treating Ramp as production-ready.
 
 ---
 
@@ -1137,3 +1137,37 @@ Implementation commits are separated by file:
 - `db9339d` — opt-in live grounded-synthesis integration path.
 
 Local verification must first run the focused test suite with the default environment (no live provider calls). Then run the same integration test with `KRT05_LIVE_SYNTHESIS=1`, a configured Groq API key, and an explicit local report path. The live report still sets semantic claim support to `not_evaluated`: a human must inspect every generated claim alongside its exact cited evidence and complete the annotation artifact. A model-generated answer is not a human quality label.
+
+
+## Integration and release-readiness update — 2026-11-29
+
+**KRT-05: NOT ACCEPTED — DEFERRED.** The final evaluation is recorded in `docs/development/milestones/2026-11-29-krt-05-final-evaluation.md`. The v5 report's 24/24 automated pass result covers routing, provenance, and citation membership only. Semantic claim-to-evidence support remains `not_evaluated`; known unsupported claims remain documented. Do not reopen KRT-05 prompt/retrieval tuning as part of this integration.
+
+### Live Supabase schema reconciliation
+
+The active project is `iqafzuthrjfykfxndres` (KMS DB). On 2026-11-29, the additive code-symbol migrations were applied and verified:
+
+- Source migration `20261117110000_add_code_symbol_persistence.sql` recorded by Supabase as `20261128230040_add_code_symbol_persistence`.
+- Source migration `20261128161000_add_code_symbol_name_spans.sql` recorded by Supabase as `20261128230046_add_code_symbol_name_spans`.
+- Verified `public.code_symbols` and its four nullable exact-name-span columns exist.
+- Verified RLS is enabled on `public.code_symbols`; browser roles `anon` and `authenticated` have no table grants. The migration grants worker access to `service_role`.
+
+The KRT-00 tenant-isolation migration remains **NOT APPLIED**. Its expanded disposable PostgreSQL/pgvector harness was not available in the local environment. The active project still reports 11 public tables with RLS disabled, permissive policies, broad browser grants, and exposed RPC contracts. This remains a P0 production-data release blocker. Do not bypass the disposable-database verification gate.
+
+### Verification status and known blockers
+
+- Backend Go tests passed on the local approved run.
+- Full NLP pytest collection was blocked by DNS resolution failure for the configured Upstash Redis host; no passing full-suite claim is made.
+- Frontend lint passed. Production build failed after Next.js 16.4.3's security check. The November 2026 Next.js security release requires at least 16.4.5 for the 16.x line; update the framework and matching lockfile, then rerun build before frontend integration.
+- Frontend has no configured test script/test runner.
+- The disposable PostgreSQL tenant harness remains unexecuted.
+
+### Next execution sequence
+
+1. Integrate `feat/krt-05-hybrid-answerability` into `feat/krt-05-evaluation` through the reviewable PR; preserve the KRT-05 deferred status.
+2. Complete KRT-00 against a disposable PostgreSQL/pgvector database, then coordinate backend PR #22 and frontend PR #3 and deploy the tenant-isolation migration only after verified negative tests.
+3. Update Next.js to a patched 16.x release with a consistent lockfile and verify lint/build.
+4. Merge the updated evaluation branch into `feat/ramp` after integration checks.
+5. Move to the Ramp engineer pilot: validate whether an engineer unfamiliar with a repository can understand its architecture, inspect the right files, and identify a safe first contribution.
+
+Do not describe the current live database as tenant-safe or the product as production-ready until KRT-00 is deployed and verified.
