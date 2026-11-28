@@ -82,3 +82,22 @@ def test_grounded_synthesizer_leaves_malformed_model_json_unchanged(monkeypatch)
     monkeypatch.setattr(synthesizer, "llm_infer", lambda *_args, **_kwargs: raw)
 
     assert synthesizer.reasoning_synthesize_grounded("Question?", [_evidence()]) == raw
+
+
+
+def test_grounded_synthesizer_prompt_limits_narrow_answers_to_few_claims(monkeypatch):
+    captured = {}
+
+    def fake_llm(prompt, **kwargs):
+        captured["prompt"] = prompt
+        return json.dumps({"confidence": "low", "claims": []})
+
+    monkeypatch.setattr(synthesizer, "llm_infer", fake_llm)
+
+    synthesizer.reasoning_synthesize_grounded("What happens when this fails?", [_evidence()])
+
+    assert "usually 1-3 concise claims" in captured["prompt"]
+    assert "never more than" in captured["prompt"]
+    assert "5." in captured["prompt"]
+    assert "Do not produce exhaustive inventories" in captured["prompt"]
+    assert "Do not" in captured["prompt"]
