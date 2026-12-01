@@ -7,9 +7,9 @@ Required environment:
   SUPABASE_URL
   SUPABASE_SERVICE_ROLE_KEY
 
-The test creates uniquely named tenant/repository/snapshot fixtures and deletes
-only the two repositories it created. Repository cascades remove their snapshots,
-source files, and source chunks.
+The test creates uniquely named company/repository/snapshot fixtures and deletes
+only the two generated companies. Company/repository cascades remove their
+repositories, snapshots, source files, and source chunks.
 """
 from __future__ import annotations
 
@@ -50,6 +50,13 @@ def test_source_chunk_indexer_and_retriever_against_supabase():
         revision = f"fixture-revision-{suffix}-{label}"
         full_name = f"kms-integration/{suffix}-{label}"
 
+        client.table("companies").insert({
+            "id": company_id,
+            "name": f"KMS source chunk integration {label}",
+        }).execute()
+        fixture = (company_id, repository_id, snapshot_id, revision, full_name)
+        fixtures.append(fixture)
+
         client.table("repositories").insert({
             "id": repository_id,
             "company_id": company_id,
@@ -57,9 +64,6 @@ def test_source_chunk_indexer_and_retriever_against_supabase():
             "default_branch": "main",
             "baseline_status": "indexing",
         }).execute()
-
-        fixture = (company_id, repository_id, snapshot_id, revision, full_name)
-        fixtures.append(fixture)
 
         client.table("repository_snapshots").insert({
             "id": snapshot_id,
@@ -239,6 +243,7 @@ def test_source_chunk_indexer_and_retriever_against_supabase():
         assert not any(item.company_id == company_a for item in retrieved_b)
 
     finally:
-        # Delete only fixture repositories by their generated UUIDs.
-        for _, repository_id, _, _, _ in reversed(fixtures):
-            client.table("repositories").delete().eq("id", repository_id).execute()
+        # Company IDs are generated uniquely for this test; deleting each
+        # company cascades only through its own fixture repository and data.
+        for company_id, _, _, _, _ in reversed(fixtures):
+            client.table("companies").delete().eq("id", company_id).execute()
