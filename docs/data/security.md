@@ -10,7 +10,7 @@
 
 The active Supabase project now has the KRT-00 tenant-isolation migration recorded as `20261201151512_enforce_company_tenant_isolation`. The migration ran successfully after a compatibility fix to replace the existing `match_documents(vector,double precision,integer,text)` RPC so the tenant filter is mandatory.
 
-A follow-up integrity migration, `20261201160000_unique_github_installation_tenant`, was applied successfully. It adds a partial unique index ensuring one company mapping per non-null GitHub App installation ID. The live data contained one GitHub installation mapping and no duplicate installation IDs.
+A follow-up integrity migration, `20261201152044_unique_github_installation_tenant`, was applied successfully. It adds a partial unique index ensuring one company mapping per non-null GitHub App installation ID. The live data contained one GitHub installation mapping and no duplicate installation IDs.
 
 ### Verified live state
 
