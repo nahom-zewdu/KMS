@@ -574,8 +574,13 @@ TO service_role;
 DO $$
 BEGIN
   IF to_regtype('extensions.vector') IS NOT NULL THEN
+    -- PostgreSQL cannot remove existing input-parameter defaults with
+    -- CREATE OR REPLACE. Drop this exact RPC signature before recreating it
+    -- with a mandatory company filter. The migration runs in one transaction,
+    -- so any later failure restores the previous function and grants.
+    EXECUTE 'DROP FUNCTION IF EXISTS public.match_documents(extensions.vector,double precision,integer,text)';
     EXECUTE $vector_fn$
-      CREATE OR REPLACE FUNCTION public.match_documents(
+      CREATE FUNCTION public.match_documents(
         query_embedding extensions.vector,
         match_threshold double precision,
         match_count integer,
