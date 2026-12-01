@@ -6,78 +6,52 @@
 
 ## Current security status
 
-**CRITICAL — remediation required**
+<badge>Verified database migration applied — 2026-12-01</badge>
 
-The active project is not currently safe for multi-tenant customer data. Security Advisor reports 11 public tables with RLS disabled. Direct catalog inspection confirms broad `anon` and `authenticated` table privileges on these objects:
+The active Supabase project now has the KRT-00 tenant-isolation migration recorded as `20261201151512_enforce_company_tenant_isolation`. The migration ran successfully after a compatibility fix to replace the existing `match_documents(vector,double precision,integer,text)` RPC so the tenant filter is mandatory.
 
-- `events`
-- `raw_data`
-- `edges`
-- `contributions`
-- `pull_requests`
-- `issues`
-- `query_logs`
-- `repositories`
-- `codebase_files`
-- `file_entity_links`
-- `codebase_modules`
+A follow-up integrity migration, `20261201152044_unique_github_installation_tenant`, was applied successfully. It adds a partial unique index ensuring one company mapping per non-null GitHub App installation ID. The live data contained one GitHub installation mapping and no duplicate installation IDs.
 
-Additional confirmed policy issues:
-- `company_members`: public self-insert policy (`auth.uid() = user_id`) and self-update policy with no restrictive `WITH CHECK`. This can allow self-enrollment or self-role escalation.
-- `entities`: two permissive `FOR ALL USING (true)` policies.
-- `playbooks`: permissive public `FOR ALL USING (true)` policy.
-- `companies`: public `SELECT USING (true)`.
-- `company_integrations`: broad browser-role grants despite storing provider credentials and secrets.
+### Verified live state
 
-Sensitive RPCs:
-- `match_documents(vector,double precision,integer,text)`: browser roles can execute; company filter is optional; search_path is mutable.
-- `search_edges_by_entity(text,text[])`: browser roles can execute; no company filter; search_path is mutable; live signature differs from current Python caller.
-- `reconcile_repository_files(uuid,text,text[])`: browser roles can execute and repository/company ownership is not verified before deleting rows.
-- `replace_implementation_edges(text,uuid[],jsonb)`: browser roles can execute; intended for trusted indexer only.
+- RLS is enabled on every current public table (25 tables inspected).
+- `anon` has no table-level SELECT/INSERT/UPDATE/DELETE privileges on the inspected public tables.
+- `authenticated` has only the intended membership-scoped read grants, plus the company-membership UPDATE grant constrained by RLS policies.
+- Browser roles have no direct access to integration credentials, raw events, contributions, worker queues, analytics, PR/issue legacy tables, code symbols, or source chunks.
+- The historical unscoped `search_edges_by_entity(text,text[])` function is gone. The current three-argument function requires `filter_company_id` and is executable only by `service_role`.
+- `match_documents` requires `filter_company_id`, has a fixed search path, and is executable only by `service_role`.
+- `reconcile_repository_files` and `replace_implementation_edges` are executable only by `service_role` and have fixed search paths.
+- The membership predicate and company-creation RPC use fixed search paths and explicit grants.
+- The migration's tenant ownership preflight checks returned zero violations for null/blank/default IDs, orphaned company references, cross-company edge endpoints, event/raw-data mismatches, and Ramp plan/progress/feedback mismatches. `contributions` was empty and was safely assigned the new company column by the migration.
+- Migration history records both KRT-00 and the GitHub installation uniqueness migration.
 
-These are potential unauthorized access/privilege-escalation paths, not evidence that an attack or data exfiltration occurred.
+### Remaining Security Advisor findings
 
-## Data-integrity audit snapshot
+The latest advisor run no longer reports public tables with RLS disabled or mutable search paths for the hardened RPCs. Remaining findings are:
 
-| Data | Rows | Finding |
-|---|---:|---|
-| Companies | 2 | — |
-| Company memberships | 2 | Both admin |
-| Entities | 422 | No null/default company IDs |
-| Edges | 611 | No null company IDs or cross-company endpoints |
-| Raw data | 153 | No null/default company IDs |
-| Events | 149 | No null/default company IDs |
-| Codebase files | 237 | All reference existing repositories |
-| Codebase modules | 96 | All reference existing repositories |
-| File/entity links | 0 | — |
-| Contributions | 0 | Live table lacks `company_id`, while current application expects it |
+- 13 RLS-enabled tables without policies. This is intentional for service-only data paths; their browser table grants are absent. Confirmed examples include code-symbol tables, source chunks, integration credentials, raw events, outbox, contributions, and feedback.
+- Two authenticated-executable `SECURITY DEFINER` helpers: `is_company_member` and `create_company_with_owner`. Both have fixed search paths and narrow intended purposes; keep them under review.
+- Leaked-password protection is disabled in Supabase Auth; enable it in Auth security settings.
+- The RLS audit does not establish that every application service-role query is correctly tenant-filtered. Service-role access bypasses RLS by design.
 
-This snapshot is dated and must not be used as a live metric.
+These are remaining configuration/application verification items, not evidence of exploitation.
 
-## Required access model
+### Application/runtime release verification still required
 
-- Browser `anon`: no access to tenant-owned tables, credentials, graph/event data, or sensitive RPCs.
-- Browser `authenticated`: only company membership-scoped reads and explicitly authorized membership/admin writes.
-- Trusted Go/Python workers: service-role access, always with company predicates in application queries and RPC contracts.
-- Next.js server admin client: only after verified user identity, explicit company membership, and role checks; never expose its key to the browser.
-- Webhooks: enter through signature-validated backend endpoints, never through direct browser table access.
+Database isolation is deployed, but do not call the complete KRT-00 product release accepted until the following pass:
 
-RLS is defense in depth, not a replacement for tenant predicates in privileged service-role queries. Every `SECURITY DEFINER` function must have a fixed safe search_path, minimal body, and explicit execute grants.
+1. Run Go API tests and NLP tests against the post-migration database; the previous full NLP suite was blocked by Upstash DNS.
+2. Run authenticated cross-company API smoke tests through the real Next.js and Go routes, including repository listing, graph search, vector search, Ramp reads/writes, membership management, and Slack/GitHub integration flows.
+3. Confirm the deployed frontend branch contains the KRT-00 route/OAuth changes and has a successful production build. The earlier build on Next.js 16.4.3 failed its security check; upgrade to a patched version and rerun.
+4. Verify worker/indexer service-role paths after RPC signature changes and ensure every query includes company scope.
+5. Enable Supabase leaked-password protection.
+6. Re-run Security Advisor and retain the output with the release evidence.
 
-## Remediation status
+### Migration and branch tracking
 
-- [x] Live audit and Security Advisor inspection completed.
-- [x] Frontend codebase route now requires authentication and active-company repository scope on the KRT branch.
-- [x] Frontend integrations route uses server-only admin access after membership/role checks.
-- [x] Legacy role-slug onboarding page now requires authentication and active-company scope.
-- [x] Authored `supabase/migrations/20261114150000_enforce_company_tenant_isolation.sql` to replace permissive policies, enforce tenant FKs/composite references, restrict browser grants, and harden RPCs. **Not applied or runtime-verified yet.**
-- [x] Expanded `schema/tests/tenant_rls.sql` to include the KRT migration and anon/authenticated/service-role assertions. **Not executed yet.**
-- [x] Frontend KRT branch now also signs/binds Slack OAuth state and verifies the initiating user/admin membership on callback; company switching verifies membership.
-- [ ] Run the expanded SQL harness on disposable PostgreSQL with pgvector available (or verify the pgvector RPC path separately) and resolve any failures.
-- [ ] Run frontend lint/build and backend test suites; perform full diff review.
-- [ ] Apply reviewed migration to live Supabase only after disposable verification and explicit deployment approval; re-run Advisors and role-based live checks.
-
-No live database DDL or data changes have been applied as part of this audit.
+- KRT-00 migration source is on `feat/ramp`; its live deployment required a small compatibility fix on `fix/krt00-live-migration-compat` to drop and recreate the existing vector RPC signature inside the migration transaction.
+- The GitHub installation uniqueness migration is also on `fix/krt00-live-migration-compat`.
+- The fix branch must be merged back to `feat/ramp` through the PR opened for this work. Do not rewrite the original merged Ramp history.
 
 ## Related documents
 
