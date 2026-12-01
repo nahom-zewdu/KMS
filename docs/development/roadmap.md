@@ -1173,7 +1173,7 @@ Frontend documentation on `feat/ramp` was refreshed to use the Next.js 16 `proxy
 **Database deployment:** completed on the active KMS DB project.
 
 - `20261201151512_enforce_company_tenant_isolation` — KRT-00 tenant RLS, ownership constraints, browser grant revocation, tenant-required graph/vector RPCs, fixed search paths, and service-role-only reconciliation/indexing functions.
-- `20261201160000_unique_github_installation_tenant` — partial unique index prevents one GitHub App installation ID from mapping to multiple companies.
+- `20261201152044_unique_github_installation_tenant` — partial unique index prevents one GitHub App installation ID from mapping to multiple companies.
 - The first application attempt failed atomically because PostgreSQL could not remove defaults from the existing vector RPC with `CREATE OR REPLACE`. A compatibility fix explicitly drops and recreates that exact function signature inside the transaction; the retry succeeded.
 - Live verification confirms RLS on all 25 public tables, no anon table privileges, no browser grants for secrets/raw events/worker queues/analytics/legacy unscoped data, tenant-required graph/vector RPCs, and service-role-only execution for privileged RPCs.
 - Data preflight returned zero invalid tenant IDs, missing company references, cross-company graph endpoints, event/raw-data company mismatches, or Ramp plan/progress/feedback ownership mismatches. Contributions had zero rows before the company key was added.
