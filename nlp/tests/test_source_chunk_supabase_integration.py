@@ -15,11 +15,24 @@ from __future__ import annotations
 
 import os
 import uuid
+from urllib.parse import urlparse
 
 import pytest
 from dotenv import load_dotenv
 
 load_dotenv()
+
+
+PRODUCTION_SUPABASE_PROJECT_REF = "iqafzuthrjfykfxndres"
+
+
+def _refuse_production_supabase(url: str) -> None:
+    hostname = (urlparse(url).hostname or "").lower()
+    if hostname == f"{PRODUCTION_SUPABASE_PROJECT_REF}.supabase.co":
+        pytest.fail(
+            "Refusing to run destructive integration fixtures against the production "
+            "KMS Supabase project. Configure a dedicated development/test project."
+        )
 
 pytestmark = pytest.mark.skipif(
     os.getenv("KMS_SUPABASE_INTEGRATION") != "1",
@@ -32,6 +45,8 @@ def test_source_chunk_indexer_and_retriever_against_supabase():
     service_role_key = os.getenv("SUPABASE_SERVICE_ROLE_KEY")
     if not url or not service_role_key:
         pytest.skip("SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required")
+
+    _refuse_production_supabase(url)
 
     from supabase import create_client
 
