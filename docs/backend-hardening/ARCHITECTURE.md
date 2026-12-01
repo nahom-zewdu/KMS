@@ -155,6 +155,18 @@ The Supabase Auth `/user` request is bounded by an 8-second request context and 
 - `X-User-Id` is rejected as identity. The frontend server passes the Supabase session access token as a bearer token.
 - The service-role client bypasses RLS; this API-level membership check and explicit query scoping remain necessary.
 
+## KRT-00 deployment verification — 2026-12-01
+
+The active KMS Supabase project has the tenant-isolation migration applied and catalog-verified. The migration was executed as `20261201151512_enforce_company_tenant_isolation`; a follow-up unique GitHub App installation mapping migration was executed as `20261201160000_unique_github_installation_tenant`.
+
+Live checks confirm RLS enabled on all 25 public tables inspected, no browser-role table grants on sensitive tables, no anon table privileges, company-scoped three-argument graph RPC, required company filter on vector search, and service-role-only execution for graph/vector/reconciliation/indexing RPCs. RPCs have fixed search paths. A partial unique index now enforces one company mapping per GitHub installation ID.
+
+The pre-migration data checks found no invalid tenant IDs, missing company references, cross-company graph endpoints, event/raw-data company mismatches, or cross-company Ramp plan references. The contributions table was empty before the migration added and constrained its company key.
+
+Security Advisor no longer reports public tables with RLS disabled or mutable search paths for the hardened RPCs. It still reports 13 RLS-enabled tables without policies; these are intended service-only tables with no browser grants. It also reports the two intentionally authenticated SECURITY DEFINER helpers and disabled leaked-password protection.
+
+**Important boundary:** RLS and RPC grants are database verification, not end-to-end application acceptance. Service-role clients bypass RLS. Go/Python/Next server paths must continue to prove authenticated membership and pass company predicates. Full NLP tests were previously blocked by Upstash DNS; the frontend build was previously blocked by a Next.js 16.4.3 security check. Complete live app smoke tests and a patched frontend build before calling the KRT-00 product release accepted.
+
 ## Corrective review of the identity and tenant boundary
 
 ### Identity boundary fix
