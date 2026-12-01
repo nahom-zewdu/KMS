@@ -6,10 +6,10 @@
 > Current Ramp runtime: `docs/architecture/ramp.md`.
 > Scoring spec vs implemented subset: `docs/product/ramp-candidate-scoring.md`.
 
-**Last updated:** 2026-11-29
-**Current branch:** `feat/krt-05-hybrid-answerability`
-**Current milestone:** Integration and release-readiness
-**Current objective:** Integrate the code-intelligence/evaluation branch into `feat/krt-05-evaluation`, keep KRT-05 explicitly deferred, and close the verified Supabase schema/security and frontend dependency gaps before treating Ramp as production-ready.
+**Last updated:** 2026-12-01
+**Current branch:** `fix/krt00-live-migration-compat`
+**Current milestone:** KRT-00 post-deployment verification
+**Current objective:** Complete KRT-00 application/runtime verification after deploying tenant isolation to Supabase; keep KRT-05 deferred and move to a real Ramp engineer pilot once the frontend build and service-role paths are verified.
 
 ---
 
@@ -71,32 +71,16 @@ An `IMPORTS` edge (`A imports B`) is a structural dependency. It does not, by it
 
 ---
 
-## Current status
+## Current status — 2026-12-01
 
 | Area | Status | Notes |
 |---|---|---|
-| KRT-02 code intelligence | VERIFIED | Tree-sitter declarations and persisted SCIP occurrences; Python, Go, and TypeScript integrations exercised separately. See `docs/development/milestones/2026-11-22-krt-02-code-intelligence.md`. |
-| KRT-03 hybrid retrieval | VERIFIED — bounded deterministic retrieval foundation; semantic/fusion scope deferred | Task-aware routing, snapshot-scoped lexical source chunks, symbol lookup, SCIP occurrence retrieval, and Supabase tenant/snapshot integration are verified. Latest full NLP suite: **310 passed, 8 skipped, 6 warnings, 4 subtests passed**; router Supabase integration: **1 passed**. See the acceptance review in the KRT-03 design note. The original semantic-code-retrieval + RRF acceptance criteria were not implemented and are explicitly deferred; this milestone does not claim a complete semantic hybrid retriever. |
-| KRT-04 typed query planning and grounded synthesis | MERGED — PR #29 | Typed query planning, bounded evidence gathering, claim-level citation membership validation, and authenticated repository routing; semantic claim support remains unevaluated. |
-| KRT-05 evaluation and observability | IMPLEMENTED — acceptance review in progress | Latest deterministic production-path report: 24/24 reviewed cases passed; zero execution errors, provenance violations, or citation-membership violations. Semantic synthesis and human claim-support review remain unverified. The opt-in live-synthesis path is implemented but awaits local execution. |
-| Reliability Batch 1 | ACCEPTED | Tenant/failure semantics hardened. Unchanged by this branch; not re-verified on 2026-09-21. |
-| Reliability Batch 2 | ACCEPTED | Redis pending-message recovery/ACK semantics hardened. Not re-verified on 2026-09-21. |
-| Reliability Batch 3 | ACCEPTED | Durable codebase-analysis lifecycle and failure propagation. Not re-verified on 2026-09-21. |
-| Ramp progress | ACCEPTED | User-specific progress persists and hydrates (code + prior tests). Not re-verified on 2026-09-21. |
-| Ramp contextual Ask | IMPLEMENTED | Query engine can pass Ramp context into synthesis (`nlp/tests/test_query_engine_context.py`). Live worker usefulness is unverified. |
-| Ramp frontend rendering | UNVERIFIED | Frontend lives in `kms-frontend`, outside this repository. |
-| RID-01 evidence model | ACCEPTED | Target reasoning objects and evidence strength defined. |
-| RID-02 evidence inventory | ACCEPTED | Existing KMS evidence and limitations mapped; inventory has grown since acceptance (see RID-05). |
-| RID-03 real KMS proof | ACCEPTED | GitHub ingestion is a manual proof of a real workflow. Generated candidates are not this proof. |
-| RID-04 candidate scoring + sequencing | ACCEPTED (spec) / IMPLEMENTED (subset) | Spec remains authoritative. Weighted learning scores, learning/contribution gates, and prerequisite-aware selection exist. See scoring gaps below. |
-| RID-05 clean Ramp intelligence rewrite | IN_PROGRESS | Production path is `RampPlanner`. Workflow candidates are bounded import-path graphs, not validated workflows. |
-| RID-06 legacy before/after fixture | REJECTED | The module-first generator is gone, so a before/after vs that output cannot be reproduced. Superseded by the 2026-09-20 live candidate evaluation. |
-| Live candidate-quality evaluation | VERIFIED (structural snapshot) | `docs/product/ramp-candidate-evaluation-2026-09-20.md`. Human usefulness is not validated. |
-| RID-07 Go route/handler corroboration | VERIFIED | Read-only extractor + focused tests + dated evaluation. Local verification: 3 route-evidence tests and 9 Ramp-v2 tests passed. Not yet accepted for product usefulness. No graph or plan writes. |
-| Customer validation | NOT STARTED | No repository evidence of an engineer-who-did-not-build-KMS using Ramp. |
-| Live DB/schema reconciliation | PLANNED | Live Supabase schema is ahead of repo SQL; not a current Ramp blocker. |
-| RLS/security reconciliation | PLANNED | Required before broad customer exposure. |
-| Canonical migration workflow | PLANNED | Required before future schema changes accumulate. |
+| KRT-00 database tenant isolation | **DEPLOYED — DATABASE VERIFIED** | Active Supabase migration `20261201151512`; RLS enabled on all 25 public tables, browser grants removed from sensitive data, tenant-required RPCs hardened. Follow-up GitHub installation uniqueness migration `20261201160000` applied. |
+| KRT-00 application/runtime acceptance | **IN_PROGRESS** | Post-deployment Go/NLP tests, real cross-company route smoke tests, service-role query audit, and patched frontend production build still required. |
+| KRT-05 evaluation and observability | **DEFERRED — NOT ACCEPTED** | See final evaluation record dated 2026-11-29. No further retrieval/prompt iteration planned. |
+| Ramp customer validation | **NOT STARTED** | Next product milestone after KRT-00 runtime checks: an engineer unfamiliar with the repository completes a meaningful first contribution using Ramp. |
+| Supabase leaked-password protection | **PENDING CONFIGURATION** | Security Advisor still reports it disabled. |
+
 
 ---
 
@@ -1182,3 +1166,19 @@ The active Supabase migration history now matches repository filenames:
 - `20261128230046_add_code_symbol_name_spans.sql`
 
 Frontend documentation on `feat/ramp` was refreshed to use the Next.js 16 `proxy.ts` convention and a 2026-11-29 reconciliation snapshot. The Next.js dependency/lockfile upgrade is still outstanding; no incomplete lockfile edit was made.
+
+
+## KRT-00 post-deployment checkpoint — 2026-12-01
+
+**Database deployment:** completed on the active KMS DB project.
+
+- `20261201151512_enforce_company_tenant_isolation` — KRT-00 tenant RLS, ownership constraints, browser grant revocation, tenant-required graph/vector RPCs, fixed search paths, and service-role-only reconciliation/indexing functions.
+- `20261201160000_unique_github_installation_tenant` — partial unique index prevents one GitHub App installation ID from mapping to multiple companies.
+- The first application attempt failed atomically because PostgreSQL could not remove defaults from the existing vector RPC with `CREATE OR REPLACE`. A compatibility fix explicitly drops and recreates that exact function signature inside the transaction; the retry succeeded.
+- Live verification confirms RLS on all 25 public tables, no anon table privileges, no browser grants for secrets/raw events/worker queues/analytics/legacy unscoped data, tenant-required graph/vector RPCs, and service-role-only execution for privileged RPCs.
+- Data preflight returned zero invalid tenant IDs, missing company references, cross-company graph endpoints, event/raw-data company mismatches, or Ramp plan/progress/feedback ownership mismatches. Contributions had zero rows before the company key was added.
+- Security Advisor no longer reports public tables with RLS disabled or mutable search paths on the hardened RPCs. Remaining warnings: 13 RLS-enabled service-only tables without policies (browser grants absent), two intended SECURITY DEFINER helpers callable by authenticated, and disabled leaked-password protection.
+
+**Not yet accepted end-to-end:** service-role paths bypass RLS. The full NLP suite was previously blocked by Upstash DNS, and the frontend build previously failed on vulnerable Next.js 16.4.3. Run post-migration Go/NLP tests, a patched frontend production build, and real cross-company API smoke tests before marking KRT-00 accepted.
+
+**Branch/PR:** migration compatibility fix and GitHub installation uniqueness migration are on `fix/krt00-live-migration-compat`; open a PR into `feat/ramp` after final documentation/CI checks. Do not merge or claim release acceptance before application/runtime checks.
