@@ -69,8 +69,15 @@ def test_router_respects_active_snapshot_scope_and_scip_fallback(tmp_path: Path)
     )
     (fixtures_root / file_path).write_text(source_a, encoding="utf-8")
 
+    created_company = False
     created_repository = False
     try:
+        client.table("companies").insert({
+            "id": company_id,
+            "name": f"KMS router integration {suffix}",
+        }).execute()
+        created_company = True
+
         client.table("repositories").insert({
             "id": repository_id,
             "company_id": company_id,
@@ -225,7 +232,11 @@ def test_router_respects_active_snapshot_scope_and_scip_fallback(tmp_path: Path)
         assert historical_passage.candidates == ()
 
     finally:
-        if created_repository:
+        if created_company:
+            # The generated company ID is unique to this test. Deleting it
+            # cascades through the repository and its snapshot fixtures.
+            client.table("companies").delete().eq("id", company_id).execute()
+        elif created_repository:
             client.table("repositories").delete().eq("id", repository_id).eq(
                 "company_id", company_id
             ).execute()
