@@ -366,9 +366,12 @@ async def generate_ramp(
         return JSONResponse({"success": True, "plan": plan})
     except HTTPException:
         raise
-    except Exception as exc:
+    except Exception:
         logging.exception("Ramp generation failed")
-        return JSONResponse({"success": False, "error": str(exc)}, status_code=500)
+        return JSONResponse(
+            {"success": False, "error": "Ramp generation failed. Please try again."},
+            status_code=500,
+        )
 
 
 @app.get("/ramp-plans")
