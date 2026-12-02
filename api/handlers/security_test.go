@@ -224,7 +224,7 @@ func TestQueryRejectsOversizedAndMalformedContextBeforePublishing(t *testing.T) 
 		},
 		{
 			name:       "oversized context",
-			body:       map[string]interface{}{"question": "hello", "context": strings.Repeat("c", 20001), "company_id": "company-a"},
+			body:       map[string]interface{}{"question": "hello", "context": strings.Repeat("c", 64001), "company_id": "company-a"},
 			wantStatus: http.StatusRequestEntityTooLarge,
 		},
 		{
