@@ -454,9 +454,12 @@ async def get_step_progress(
         return JSONResponse({"success": True, "progress": progress})
     except HTTPException:
         raise
-    except Exception as exc:
+    except Exception:
         logging.exception("Ramp step progress read failed")
-        return JSONResponse({"success": False, "error": str(exc)}, status_code=500)
+        return JSONResponse(
+            {"success": False, "error": "Step progress could not be loaded."},
+            status_code=500,
+        )
 
 
 @app.get("/ramp-plans/{plan_id}/steps/{step_id}/feedback")
