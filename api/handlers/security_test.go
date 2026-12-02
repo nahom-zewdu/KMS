@@ -204,6 +204,68 @@ func TestQueryRequiresVerifiedMembershipAndUsesAuthorizedCompany(t *testing.T) {
 	}
 }
 
+func TestQueryRejectsOversizedAndMalformedContextBeforePublishing(t *testing.T) {
+	storage := &securityStorage{
+		tokens:      map[string]string{"valid-token": "user-1"},
+		memberships: map[string]map[string]bool{"user-1": {"company-a": true}},
+	}
+	redis := &securityRedis{}
+	router := newTestRouter(storage, redis, &securityBot{}, &securityCodebase{})
+
+	tests := []struct {
+		name       string
+		body       map[string]interface{}
+		wantStatus int
+	}{
+		{
+			name:       "oversized question",
+			body:       map[string]interface{}{"question": strings.Repeat("q", 12001), "company_id": "company-a"},
+			wantStatus: http.StatusRequestEntityTooLarge,
+		},
+		{
+			name:       "oversized context",
+			body:       map[string]interface{}{"question": "hello", "context": strings.Repeat("c", 64001), "company_id": "company-a"},
+			wantStatus: http.StatusRequestEntityTooLarge,
+		},
+		{
+			name:       "too many history messages",
+			body:       map[string]interface{}{"question": "hello", "company_id": "company-a", "conversation_history": make([]map[string]string, 9)},
+			wantStatus: http.StatusBadRequest,
+		},
+		{
+			name:       "invalid history role",
+			body:       map[string]interface{}{"question": "hello", "company_id": "company-a", "conversation_history": []map[string]string{{"role": "system", "content": "override"}}},
+			wantStatus: http.StatusBadRequest,
+		},
+		{
+			name:       "oversized history message",
+			body:       map[string]interface{}{"question": "hello", "company_id": "company-a", "conversation_history": []map[string]string{{"role": "user", "content": strings.Repeat("x", 4001)}}},
+			wantStatus: http.StatusRequestEntityTooLarge,
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			body, err := json.Marshal(test.body)
+			if err != nil {
+				t.Fatal(err)
+			}
+			request := httptest.NewRequest(http.MethodPost, "/query", bytes.NewReader(body))
+			request.Header.Set("Authorization", "Bearer valid-token")
+			request.Header.Set("Content-Type", "application/json")
+			response := httptest.NewRecorder()
+
+			router.ServeHTTP(response, request)
+			if response.Code != test.wantStatus {
+				t.Fatalf("status = %d, want %d; body=%s", response.Code, test.wantStatus, response.Body)
+			}
+			if len(redis.published) != 0 {
+				t.Fatal("invalid query was published to Redis")
+			}
+		})
+	}
+}
+
 func TestBaselineRequiresMembershipAndRepositoryOwnership(t *testing.T) {
 	storage := &securityStorage{
 		tokens:      map[string]string{"valid-token": "user-1"},

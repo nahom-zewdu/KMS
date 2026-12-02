@@ -366,9 +366,12 @@ async def generate_ramp(
         return JSONResponse({"success": True, "plan": plan})
     except HTTPException:
         raise
-    except Exception as exc:
+    except Exception:
         logging.exception("Ramp generation failed")
-        return JSONResponse({"success": False, "error": str(exc)}, status_code=500)
+        return JSONResponse(
+            {"success": False, "error": "Ramp generation failed. Please try again."},
+            status_code=500,
+        )
 
 
 @app.get("/ramp-plans")
@@ -390,9 +393,12 @@ async def get_ramp(
         return JSONResponse({"success": True, "plan": plan})
     except HTTPException:
         raise
-    except Exception as exc:
+    except Exception:
         logging.exception("Ramp fetch failed")
-        return JSONResponse({"success": False, "error": str(exc)}, status_code=500)
+        return JSONResponse(
+            {"success": False, "error": "Ramp could not be loaded. Please try again."},
+            status_code=500,
+        )
 
 
 @app.patch("/ramp-plans/{plan_id}/steps/{step_id}/progress")
@@ -421,9 +427,12 @@ async def update_step_progress(
         return JSONResponse({"success": False, "error": str(exc)}, status_code=404)
     except HTTPException:
         raise
-    except Exception as exc:
+    except Exception:
         logging.exception("Ramp step progress update failed")
-        return JSONResponse({"success": False, "error": str(exc)}, status_code=500)
+        return JSONResponse(
+            {"success": False, "error": "Step progress could not be saved."},
+            status_code=500,
+        )
 
 
 @app.get("/ramp-plans/{plan_id}/steps/{step_id}/progress")
@@ -445,9 +454,12 @@ async def get_step_progress(
         return JSONResponse({"success": True, "progress": progress})
     except HTTPException:
         raise
-    except Exception as exc:
+    except Exception:
         logging.exception("Ramp step progress read failed")
-        return JSONResponse({"success": False, "error": str(exc)}, status_code=500)
+        return JSONResponse(
+            {"success": False, "error": "Step progress could not be loaded."},
+            status_code=500,
+        )
 
 
 @app.get("/ramp-plans/{plan_id}/steps/{step_id}/feedback")
@@ -557,9 +569,12 @@ async def generate_playbook(
         return JSONResponse({"success": True, "role": role, "playbook": playbook, "message": f"Playbook for {role} generated successfully."})
     except HTTPException:
         raise
-    except Exception as exc:
+    except Exception:
         logging.exception("Playbook generation failed")
-        return JSONResponse({"success": False, "error": str(exc)}, status_code=500)
+        return JSONResponse(
+            {"success": False, "error": "Playbook generation failed. Please try again."},
+            status_code=500,
+        )
 
 
 @app.post("/internal/playbooks/generate")
@@ -577,9 +592,9 @@ async def generate_internal_playbook(
         return JSONResponse({"success": True, "role": role, "playbook": playbook})
     except HTTPException:
         raise
-    except Exception as exc:
+    except Exception:
         logging.exception("Internal Slack playbook generation failed")
-        raise HTTPException(status_code=500, detail="Failed to generate playbook") from exc
+        raise HTTPException(status_code=500, detail="Failed to generate playbook")
 
 
 @app.get("/github/sync-baseline")
@@ -601,9 +616,12 @@ async def sync_baseline(
         return JSONResponse({"success": False, "error": f"Failed to sync baseline for {repo}"}, status_code=500)
     except HTTPException:
         raise
-    except Exception as exc:
+    except Exception:
         logging.exception("Baseline sync failed")
-        return JSONResponse({"success": False, "error": str(exc)}, status_code=500)
+        return JSONResponse(
+            {"success": False, "error": "Baseline sync failed. Please retry."},
+            status_code=500,
+        )
 
 
 @app.get("/visualizer")
@@ -623,9 +641,12 @@ async def get_visualizer(
         return JSONResponse({"success": True, "data": data})
     except HTTPException:
         raise
-    except Exception as exc:
+    except Exception:
         logging.exception("Visualizer failed")
-        return JSONResponse({"success": False, "error": str(exc)}, status_code=500)
+        return JSONResponse(
+            {"success": False, "error": "Visualizer data could not be loaded."},
+            status_code=500,
+        )
 
 
 if __name__ == "__main__":
