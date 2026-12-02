@@ -393,9 +393,12 @@ async def get_ramp(
         return JSONResponse({"success": True, "plan": plan})
     except HTTPException:
         raise
-    except Exception as exc:
+    except Exception:
         logging.exception("Ramp fetch failed")
-        return JSONResponse({"success": False, "error": str(exc)}, status_code=500)
+        return JSONResponse(
+            {"success": False, "error": "Ramp could not be loaded. Please try again."},
+            status_code=500,
+        )
 
 
 @app.patch("/ramp-plans/{plan_id}/steps/{step_id}/progress")
