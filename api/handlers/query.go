@@ -62,6 +62,30 @@ func (h *QueryHandler) HandleQuery(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "question is required"})
 		return
 	}
+	if len(question) > 12_000 {
+		c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": "Question exceeds the 12000-byte limit"})
+		return
+	}
+	if len(req.Context) > 20_000 {
+		c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": "Context exceeds the 20000-byte limit"})
+		return
+	}
+	if len(req.ConversationHistory) > 8 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Conversation history may contain at most 8 messages"})
+		return
+	}
+	for _, message := range req.ConversationHistory {
+		role, roleOK := message["role"].(string)
+		content, contentOK := message["content"].(string)
+		if !roleOK || (role != "user" && role != "assistant") || !contentOK {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Conversation messages require a user or assistant role and string content"})
+			return
+		}
+		if len(content) > 4_000 {
+			c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": "Conversation message exceeds the 4000-byte limit"})
+			return
+		}
+	}
 
 	companyID := strings.TrimSpace(req.CompanyID)
 	if !authorizeCompany(c, h.storage, companyID) {
