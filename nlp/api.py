@@ -604,9 +604,12 @@ async def sync_baseline(
         return JSONResponse({"success": False, "error": f"Failed to sync baseline for {repo}"}, status_code=500)
     except HTTPException:
         raise
-    except Exception as exc:
+    except Exception:
         logging.exception("Baseline sync failed")
-        return JSONResponse({"success": False, "error": str(exc)}, status_code=500)
+        return JSONResponse(
+            {"success": False, "error": "Baseline sync failed. Please retry."},
+            status_code=500,
+        )
 
 
 @app.get("/visualizer")
