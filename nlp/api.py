@@ -557,9 +557,12 @@ async def generate_playbook(
         return JSONResponse({"success": True, "role": role, "playbook": playbook, "message": f"Playbook for {role} generated successfully."})
     except HTTPException:
         raise
-    except Exception as exc:
+    except Exception:
         logging.exception("Playbook generation failed")
-        return JSONResponse({"success": False, "error": str(exc)}, status_code=500)
+        return JSONResponse(
+            {"success": False, "error": "Playbook generation failed. Please try again."},
+            status_code=500,
+        )
 
 
 @app.post("/internal/playbooks/generate")
