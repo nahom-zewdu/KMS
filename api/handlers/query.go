@@ -66,8 +66,8 @@ func (h *QueryHandler) HandleQuery(c *gin.Context) {
 		c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": "Question exceeds the 12000-byte limit"})
 		return
 	}
-	if len(req.Context) > 20_000 {
-		c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": "Context exceeds the 20000-byte limit"})
+	if len(req.Context) > 64_000 {
+		c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": "Context exceeds the 64000-byte limit"})
 		return
 	}
 	if len(req.ConversationHistory) > 8 {
