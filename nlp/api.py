@@ -586,9 +586,9 @@ async def generate_internal_playbook(
         return JSONResponse({"success": True, "role": role, "playbook": playbook})
     except HTTPException:
         raise
-    except Exception as exc:
+    except Exception:
         logging.exception("Internal Slack playbook generation failed")
-        raise HTTPException(status_code=500, detail="Failed to generate playbook") from exc
+        raise HTTPException(status_code=500, detail="Failed to generate playbook")
 
 
 @app.get("/github/sync-baseline")
