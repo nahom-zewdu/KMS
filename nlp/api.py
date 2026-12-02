@@ -629,9 +629,12 @@ async def get_visualizer(
         return JSONResponse({"success": True, "data": data})
     except HTTPException:
         raise
-    except Exception as exc:
+    except Exception:
         logging.exception("Visualizer failed")
-        return JSONResponse({"success": False, "error": str(exc)}, status_code=500)
+        return JSONResponse(
+            {"success": False, "error": "Visualizer data could not be loaded."},
+            status_code=500,
+        )
 
 
 if __name__ == "__main__":
