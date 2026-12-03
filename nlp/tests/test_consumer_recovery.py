@@ -147,6 +147,17 @@ class ConsumerRecoveryTests(unittest.TestCase):
             "data": {"data": json.dumps(ConsumerRecoveryTests.message(company_id))},
         }
 
+    def test_missing_stream_handler_fails_fast_before_redis_setup(self):
+        with patch("worker.consumer.init_redis") as init_redis:
+            with self.assertRaisesRegex(ValueError, "github_jobs"):
+                RedisStreamConsumer(
+                    ["slack_jobs", "github_jobs"],
+                    "ingestion",
+                    {"slack_jobs": RecordingHandler()},
+                )
+
+        init_redis.assert_not_called()
+
     def test_new_consumer_group_starts_at_existing_stream_entries(self):
         redis = FakeRedis()
         self.make_consumer(redis, RecordingHandler())

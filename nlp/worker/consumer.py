@@ -61,6 +61,12 @@ class RedisStreamConsumer:
             raise ValueError("lease_ttl_ms must be at least 3000")
         if max_deliveries < 1:
             raise ValueError("max_deliveries must be positive")
+        missing_handlers = sorted(set(streams) - set(handlers))
+        if missing_handlers:
+            raise ValueError(
+                "no handler registered for configured stream(s): "
+                + ", ".join(missing_handlers)
+            )
 
         self.streams = {stream: ">" for stream in streams}
         self.group = group
