@@ -150,7 +150,12 @@ func (h *QueryHandler) HandleQuery(c *gin.Context) {
 
 	waitStarted := time.Now()
 	select {
-	case raw := <-answerChan:
+	case raw, ok := <-answerChan:
+		if !ok {
+			log.Printf("QueryID: %s - result subscription closed before an answer", queryID)
+			c.JSON(http.StatusServiceUnavailable, gin.H{"error": "Query result channel closed"})
+			return
+		}
 		log.Printf("kms_query_stage query_id=%s stage=worker_round_trip duration_ms=%.3f", queryID, float64(time.Since(waitStarted).Microseconds())/1000)
 		resp := gin.H{
 			"answer": raw,
@@ -179,6 +184,10 @@ func (h *QueryHandler) HandleQuery(c *gin.Context) {
 		}
 		log.Printf("QueryID: %s - answered in %.3fs company=%s", queryID, time.Since(start).Seconds(), companyID)
 		c.JSON(http.StatusOK, resp)
+
+	case <-c.Request.Context().Done():
+		log.Printf("QueryID: %s - client request cancelled while waiting for answer", queryID)
+		return
 
 	case <-time.After(45 * time.Second):
 		log.Printf("kms_query_stage query_id=%s stage=worker_timeout duration_ms=%.3f", queryID, float64(time.Since(waitStarted).Microseconds())/1000)

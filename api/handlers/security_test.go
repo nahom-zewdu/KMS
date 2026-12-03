@@ -99,8 +99,9 @@ func (s *securitySlackIngest) IngestSlackEvent(_ context.Context, request domain
 }
 
 type securityRedis struct {
-	published []domain.JobPayload
-	subscribe bool
+	published      []domain.JobPayload
+	subscribe      bool
+	closeSubscribe bool
 }
 
 func (r *securityRedis) Publish(_ context.Context, _ string, payload domain.JobPayload) error {
@@ -112,6 +113,10 @@ func (*securityRedis) CacheSet(context.Context, string, string, time.Duration) e
 func (r *securityRedis) Subscribe(_ context.Context, _ string) (<-chan string, error) {
 	r.subscribe = true
 	result := make(chan string, 1)
+	if r.closeSubscribe {
+		close(result)
+		return result, nil
+	}
 	result <- `{"answer":"ok"}`
 	return result, nil
 }
@@ -201,6 +206,30 @@ func TestQueryRequiresVerifiedMembershipAndUsesAuthorizedCompany(t *testing.T) {
 	router.ServeHTTP(response, request)
 	if response.Code != http.StatusRequestEntityTooLarge {
 		t.Fatalf("oversized query status = %d, want %d", response.Code, http.StatusRequestEntityTooLarge)
+	}
+}
+
+func TestQueryReturnsServiceUnavailableWhenResultSubscriptionCloses(t *testing.T) {
+	storage := &securityStorage{
+		tokens:      map[string]string{"valid-token": "user-1"},
+		memberships: map[string]map[string]bool{"user-1": {"company-a": true}},
+	}
+	redis := &securityRedis{closeSubscribe: true}
+	router := newTestRouter(storage, redis, &securityBot{}, &securityCodebase{})
+
+	body, _ := json.Marshal(map[string]string{"question": "hello", "company_id": "company-a"})
+	request := httptest.NewRequest(http.MethodPost, "/query", bytes.NewReader(body))
+	request.Header.Set("Authorization", "Bearer valid-token")
+	request.Header.Set("Content-Type", "application/json")
+	response := httptest.NewRecorder()
+
+	router.ServeHTTP(response, request)
+
+	if response.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status = %d, want %d; body=%s", response.Code, http.StatusServiceUnavailable, response.Body)
+	}
+	if len(redis.published) != 1 {
+		t.Fatalf("published jobs = %d, want 1", len(redis.published))
 	}
 }
 
