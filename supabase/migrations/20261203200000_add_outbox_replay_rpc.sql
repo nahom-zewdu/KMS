@@ -11,14 +11,24 @@ SET search_path = pg_catalog, public
 AS $$
 DECLARE
   current_status text;
+  current_company_id text;
+  current_delivery_id text;
+  current_job_payload jsonb;
 BEGIN
-  SELECT status INTO current_status
+  SELECT status, company_id, delivery_id, job_payload
+  INTO current_status, current_company_id, current_delivery_id, current_job_payload
   FROM public.ingestion_outbox
   WHERE id = p_outbox_id
   FOR UPDATE;
 
   IF NOT FOUND OR current_status <> 'dead_letter' THEN
     RETURN false;
+  END IF;
+
+  IF current_job_payload->>'company_id' IS DISTINCT FROM current_company_id
+     OR current_job_payload->>'record_id' IS DISTINCT FROM current_delivery_id THEN
+    RAISE EXCEPTION 'outbox job identity does not match its persisted event'
+      USING ERRCODE = '23514';
   END IF;
 
   UPDATE public.ingestion_outbox
