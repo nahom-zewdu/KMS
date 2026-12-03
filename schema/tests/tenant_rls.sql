@@ -483,6 +483,21 @@ BEGIN
   FROM public.ingestion_outbox
   WHERE delivery_id='outbox-delivery-retry';
 
+  UPDATE public.ingestion_outbox
+  SET job_payload = jsonb_set(job_payload, '{company_id}', to_jsonb('company-b'::text))
+  WHERE id = outbox_id;
+
+  BEGIN
+    PERFORM public.requeue_ingestion_outbox(outbox_id);
+    RAISE EXCEPTION 'outbox replay accepted a mismatched tenant payload';
+  EXCEPTION WHEN check_violation THEN
+    NULL;
+  END;
+
+  UPDATE public.ingestion_outbox
+  SET job_payload = jsonb_set(job_payload, '{company_id}', to_jsonb('company-a'::text))
+  WHERE id = outbox_id;
+
   requeued := public.requeue_ingestion_outbox(outbox_id);
   IF NOT requeued THEN
     RAISE EXCEPTION 'dead-letter outbox row was not requeued';
