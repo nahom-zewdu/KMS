@@ -252,7 +252,7 @@ Successful handlers are acknowledged once by the consumer. Query handlers no lon
 
 ### Deployment prerequisites and constraints
 
-- Apply and verify `schema/migrations/20261101_ingestion_outbox.sql` before deploying Go code that calls the outbox RPCs. The migration rejects invalid existing event ownership and does not infer or delete historical records.
+- Apply and verify `schema/migrations/20261101_ingestion_outbox.sql` before deploying Go code that calls the outbox RPCs. Apply `supabase/migrations/20261203200000_add_outbox_replay_rpc.sql` to enable guarded PostgreSQL outbox recovery. The ingestion migration rejects invalid existing event ownership and does not infer or delete historical records.
 - Run `schema/tests/tenant_rls.sql` only against a disposable PostgreSQL/Supabase-compatible database. In this session no server was available; no migration or live project was touched.
 - Inspect existing Redis consumer-group cursors and pending entries before deployment. `0-0` changes only newly created groups; existing groups keep their current cursor and can retain unconsumed historical entries.
 - Monitor both the PostgreSQL outbox terminal state and each `<source>_dead_letter` stream. Guarded manual replay commands are documented in `docs/operations/dead-letter-recovery.md`; automatic paging and service dashboards are still absent.
