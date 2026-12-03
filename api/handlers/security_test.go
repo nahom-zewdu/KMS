@@ -27,8 +27,9 @@ type securityStorage struct {
 	authCalls       int
 	membershipCalls int
 	repositoryCalls int
-	companyCalls    int
-	mu              sync.Mutex
+	companyCalls       int
+	installationStates map[string]bool
+	mu                 sync.Mutex
 }
 
 func (s *securityStorage) Insert(context.Context, string, map[string]interface{}) error {
@@ -48,6 +49,15 @@ func (s *securityStorage) ResolveCompanyByIntegration(_ context.Context, provide
 }
 func (s *securityStorage) ResolveCompanyByInstallation(context.Context, string) (string, error) {
 	return "", nil
+}
+func (s *securityStorage) SetGitHubInstallationActive(_ context.Context, installationID string, active bool) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.installationStates == nil {
+		s.installationStates = make(map[string]bool)
+	}
+	s.installationStates[installationID] = active
+	return nil
 }
 func (s *securityStorage) AuthenticateUser(_ context.Context, token string) (string, error) {
 	s.mu.Lock()
@@ -527,6 +537,62 @@ func (s *securityStorage) companyLookupCount() int {
 
 var _ domain.StoragePort = (*securityStorage)(nil)
 var _ domain.SlackIngestService = (*securitySlackIngest)(nil)
+
+func TestGitHubInstallationLifecycleUpdatesIntegrationState(t *testing.T) {
+	storage := &securityStorage{}
+	handler := NewGitHubHandler(nil, "webhook-secret", storage)
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	router.POST("/github", handler.HandleGitHubWebhook)
+
+	for _, test := range []struct {
+		action string
+		active bool
+	}{
+		{action: "deleted", active: false},
+		{action: "unsuspend", active: true},
+		{action: "suspend", active: false},
+	} {
+		payload, err := json.Marshal(map[string]interface{}{
+			"action": test.action,
+			"installation": map[string]interface{}{"id": 987654321},
+		})
+		if err != nil { t.Fatal(err) }
+		request := httptest.NewRequest(http.MethodPost, "/github", bytes.NewReader(payload))
+		request.Header.Set("X-Hub-Signature-256", testGitHubSignature("webhook-secret", payload))
+		request.Header.Set("X-GitHub-Delivery", "123e4567-e89b-12d3-a456-426614174000")
+		request.Header.Set("X-GitHub-Event", "installation")
+		response := httptest.NewRecorder()
+		router.ServeHTTP(response, request)
+		if response.Code != http.StatusOK {
+			t.Fatalf("action %q status = %d, want %d; body=%s", test.action, response.Code, http.StatusOK, response.Body)
+		}
+		if got, exists := storage.installationStates["987654321"]; !exists || got != test.active {
+			t.Fatalf("action %q active state = (%v, %v), want (%v, true)", test.action, got, exists, test.active)
+		}
+	}
+}
+
+func TestGitHubInstallationLifecycleRejectsInvalidID(t *testing.T) {
+	storage := &securityStorage{}
+	handler := NewGitHubHandler(nil, "webhook-secret", storage)
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	router.POST("/github", handler.HandleGitHubWebhook)
+	payload := []byte(`{"action":"deleted","installation":{"id":0}}`)
+	request := httptest.NewRequest(http.MethodPost, "/github", bytes.NewReader(payload))
+	request.Header.Set("X-Hub-Signature-256", testGitHubSignature("webhook-secret", payload))
+	request.Header.Set("X-GitHub-Delivery", "123e4567-e89b-12d3-a456-426614174000")
+	request.Header.Set("X-GitHub-Event", "installation")
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, request)
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("invalid installation ID status = %d, want %d", response.Code, http.StatusBadRequest)
+	}
+	if len(storage.installationStates) != 0 {
+		t.Fatalf("invalid installation ID changed state: %#v", storage.installationStates)
+	}
+}
 
 func TestGitHubIssueSnapshotIsBoundedAndAllowlisted(t *testing.T) {
 	body := strings.Repeat("x", 10001)
