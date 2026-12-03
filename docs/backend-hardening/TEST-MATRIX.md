@@ -40,6 +40,7 @@ These are historical attempts; the focused Python command below is the later suc
 | User/company mismatch | Python membership check tests with filter-aware fakes | **VERIFIED** |
 | Membership self-insertion and self-promotion | Disposable PostgreSQL policy harness | **VERIFIED** |
 | Unauthorized/cross-company role change | Disposable PostgreSQL policy harness | **VERIFIED** |
+| Concurrent-safe last-admin demotion/deletion guard | `schema/tests/tenant_rls.sql` exercises counter reconciliation, promotion, decrement, and rejected last-admin writes | **IMPLEMENTED; database verification BLOCKED** |
 | Cross-tenant reads/writes through RLS | Disposable PostgreSQL policy harness | **VERIFIED** |
 | Cross-tenant retrieval through pgvector RPC | Query filters are implemented; RPC not executable without pgvector | **BLOCKED** |
 | Live Supabase policy behavior and grants | Not run; production database was not contacted | **BLOCKED** |
