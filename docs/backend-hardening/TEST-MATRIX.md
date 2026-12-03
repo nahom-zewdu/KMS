@@ -159,6 +159,8 @@ Historical through Batch 5, CoreIngest cancellation verification covered propaga
 | Worker crashes before acknowledgement / after side effect | Consumer retry test confirms repeat handler call without duplicate idempotent effect | **VERIFIED in fake** |
 | Pending recovery and active long-running lease | Recovery tests ensure active lease prevents XCLAIM even for an old PEL entry | **VERIFIED in fake**; real Redis integration **BLOCKED** |
 | Retry exhaustion and dead-letter routing | Consumer test asserts DLQ entry precedes ACK and repeated dead-letter attempt deduplicates; SQL harness tests outbox terminal state | Consumer behavior **VERIFIED in fake**; SQL terminal state **BLOCKED** |
+| Redis dead-letter replay validation/deduplication | `nlp/tests/test_dead_letter_replay.py` | **IMPLEMENTED; execution not run in this session** |
+| PostgreSQL outbox dead-letter requeue | `nlp/tests/test_outbox_replay.py`, `schema/tests/tenant_rls.sql` | **IMPLEMENTED; database verification BLOCKED** |
 | Tenant mismatch / default tenant | Consumer, handler, event-owner and raw-data query-builder tests | **VERIFIED in Python fakes**; production DB policies **BLOCKED** |
 | Graceful worker shutdown | Stop signal test checks consumer stop state; loop uses bounded Redis blocking read | **PARTIALLY VERIFIED**; active handler cancellation and process termination are not bounded |
 | SQL transaction, constraints, RPC security, real Redis semantics | Disposable integration services unavailable | **BLOCKED** |
