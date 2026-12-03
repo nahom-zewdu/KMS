@@ -514,25 +514,25 @@ DECLARE
   admin_count integer;
   current_role text;
 BEGIN
-  SELECT count(*) INTO admin_count
+  SELECT admin_count INTO admin_count
   FROM public.company_admin_counters
-  WHERE company_id = 'company-a' AND admin_count = 2;
-  IF admin_count <> 1 THEN
-    RAISE EXCEPTION 'promoting a member did not increment admin counter';
+  WHERE company_id = 'company-a';
+  IF admin_count <> 2 THEN
+    RAISE EXCEPTION 'promoting a member produced admin counter %, expected 2', admin_count;
   END IF;
 
-  SELECT count(*) INTO admin_count
+  SELECT admin_count INTO admin_count
   FROM public.company_admin_counters
-  WHERE company_id = 'company-b' AND admin_count = 1;
+  WHERE company_id = 'company-b';
   IF admin_count <> 1 THEN
-    RAISE EXCEPTION 'existing single-admin workspace counter is incorrect';
+    RAISE EXCEPTION 'existing single-admin workspace counter is %, expected 1', admin_count;
   END IF;
 
-  SELECT count(*) INTO admin_count
+  SELECT admin_count INTO admin_count
   FROM public.company_admin_counters
-  WHERE company_id = 'company-c' AND admin_count = 1;
+  WHERE company_id = 'company-c';
   IF admin_count <> 1 THEN
-    RAISE EXCEPTION 'new workspace owner did not initialize admin counter';
+    RAISE EXCEPTION 'new workspace owner produced admin counter %, expected 1', admin_count;
   END IF;
 
   DELETE FROM public.company_members
