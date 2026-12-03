@@ -125,6 +125,8 @@ INSERT INTO public.raw_data (id, company_id, source, content, record_id) VALUES
 \ir ../../supabase/migrations/20261114095928_add_repository_file_reconciliation_rpc.sql
 \ir ../../supabase/migrations/20261114101649_add_implementation_edge_replacement_rpc.sql
 \ir ../../supabase/migrations/20261114150000_enforce_company_tenant_isolation.sql
+\ir ../migrations/20261203190000_enforce_last_company_admin.sql
+\ir ../migrations/20261203190000_enforce_last_company_admin.sql
 
 -- Anonymous browser role must not access tenant data or integration credentials.
 SET ROLE anon;
@@ -495,6 +497,80 @@ BEGIN
     RAISE EXCEPTION 'failed outbox transaction left an outbox row';
   END IF;
 END $$;
+RESET ROLE;
+
+-- Admin-count triggers protect the invariant even when writes bypass the frontend preflight.
+SET ROLE authenticated;
+SET request.jwt.claim.sub = '00000000-0000-0000-0000-000000000001';
+UPDATE public.company_members
+SET role = 'admin'
+WHERE user_id = '00000000-0000-0000-0000-000000000002'
+  AND company_id = 'company-a';
+
+RESET ROLE;
+SET ROLE service_role;
+DO $admin_counter_test$
+DECLARE
+  admin_count integer;
+  current_role text;
+BEGIN
+  SELECT count(*) INTO admin_count
+  FROM public.company_admin_counters
+  WHERE company_id = 'company-a' AND admin_count = 2;
+  IF admin_count <> 1 THEN
+    RAISE EXCEPTION 'promoting a member did not increment admin counter';
+  END IF;
+
+  SELECT count(*) INTO admin_count
+  FROM public.company_admin_counters
+  WHERE company_id = 'company-b' AND admin_count = 1;
+  IF admin_count <> 1 THEN
+    RAISE EXCEPTION 'existing single-admin workspace counter is incorrect';
+  END IF;
+
+  SELECT count(*) INTO admin_count
+  FROM public.company_admin_counters
+  WHERE company_id = 'company-c' AND admin_count = 1;
+  IF admin_count <> 1 THEN
+    RAISE EXCEPTION 'new workspace owner did not initialize admin counter';
+  END IF;
+
+  DELETE FROM public.company_members
+  WHERE user_id = '00000000-0000-0000-0000-000000000002'
+    AND company_id = 'company-a';
+  SELECT company_admin_counters.admin_count INTO admin_count
+  FROM public.company_admin_counters
+  WHERE company_id = 'company-a';
+  IF admin_count <> 1 THEN
+    RAISE EXCEPTION 'deleting one of two admins did not decrement counter to one';
+  END IF;
+
+  BEGIN
+    UPDATE public.company_members SET role = 'member'
+    WHERE user_id = '00000000-0000-0000-0000-000000000003'
+      AND company_id = 'company-b';
+    RAISE EXCEPTION 'demoting the last admin unexpectedly succeeded';
+  EXCEPTION WHEN check_violation THEN
+    NULL;
+  END;
+
+  BEGIN
+    DELETE FROM public.company_members
+    WHERE user_id = '00000000-0000-0000-0000-000000000003'
+      AND company_id = 'company-b';
+    RAISE EXCEPTION 'deleting the last admin unexpectedly succeeded';
+  EXCEPTION WHEN check_violation THEN
+    NULL;
+  END;
+
+  SELECT role INTO current_role
+  FROM public.company_members
+  WHERE user_id = '00000000-0000-0000-0000-000000000003'
+    AND company_id = 'company-b';
+  IF current_role <> 'admin' THEN
+    RAISE EXCEPTION 'last admin membership changed after rejected operations';
+  END IF;
+END $admin_counter_test$;
 RESET ROLE;
 
 SELECT 'tenant RLS integration tests passed' AS result;
