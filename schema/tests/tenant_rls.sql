@@ -184,8 +184,26 @@ BEGIN
   IF NOT has_function_privilege('service_role','public.search_edges_by_entity(text,text[],text)','EXECUTE') THEN
     RAISE EXCEPTION 'service_role cannot execute graph search RPC';
   END IF;
+  IF has_function_privilege('authenticated','public.requeue_ingestion_outbox(uuid)','EXECUTE') THEN
+    RAISE EXCEPTION 'authenticated can execute privileged outbox replay RPC';
+  END IF;
+  IF NOT has_function_privilege('service_role','public.requeue_ingestion_outbox(uuid)','EXECUTE') THEN
+    RAISE EXCEPTION 'service_role cannot execute outbox replay RPC';
+  END IF;
 END $krt$;
 DO $$ DECLARE row_count integer; BEGIN
+  BEGIN
+    BEGIN
+      INSERT INTO public.companies (id, name) VALUES ('company-without-admin', 'No Admin');
+      SET CONSTRAINTS ALL IMMEDIATE;
+      RAISE EXCEPTION 'company without an administrator unexpectedly committed';
+    EXCEPTION WHEN check_violation THEN
+      NULL;
+    END;
+    IF EXISTS (SELECT 1 FROM public.companies WHERE id='company-without-admin') THEN
+      RAISE EXCEPTION 'company without an administrator was not rolled back';
+    END IF;
+  END;
   SELECT count(*) INTO row_count FROM public.entities;
   IF row_count <> 1 THEN RAISE EXCEPTION 'cross-company entity read: expected 1 got %', row_count; END IF;
   SELECT count(*) INTO row_count FROM public.companies;
@@ -197,6 +215,9 @@ DO $$ DECLARE row_count integer; BEGIN
   END IF;
   IF has_table_privilege('authenticated','public.company_integrations','SELECT') THEN
     RAISE EXCEPTION 'authenticated has direct integration credential SELECT privilege';
+  END IF;
+  IF has_table_privilege('authenticated','public.company_admin_counters','SELECT') THEN
+    RAISE EXCEPTION 'authenticated has direct workspace admin counter SELECT privilege';
   END IF;
   IF has_table_privilege('authenticated','public.events','SELECT')
      OR has_table_privilege('authenticated','public.contributions','SELECT')
