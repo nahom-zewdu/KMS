@@ -110,6 +110,15 @@ def prepare_replay(redis_client, dead_letter_stream: str, dead_letter_id: str) -
     if nested_company_id and nested_company_id != company_id:
         raise DeadLetterReplayError("top-level and nested company IDs do not match")
 
+    nested_record_id = str(
+        payload.get("record_id")
+        or payload.get("RecordID")
+        or payload.get("delivery_id")
+        or ""
+    ).strip()
+    if nested_record_id and nested_record_id != record_id:
+        raise DeadLetterReplayError("top-level and nested record IDs do not match")
+
     return ReplayPlan(
         dead_letter_stream=dead_letter_stream,
         dead_letter_id=dead_letter_id,
