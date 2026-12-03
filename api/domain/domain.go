@@ -71,6 +71,12 @@ type StoragePort interface {
 	ResolveRepositoryForCompany(ctx context.Context, companyID, repository string) (string, error)
 }
 
+// GitHubInstallationLifecyclePort updates the active state of a mapped GitHub App installation.
+// It is separate from StoragePort so non-webhook storage adapters need not implement it.
+type GitHubInstallationLifecyclePort interface {
+	SetGitHubInstallationActive(ctx context.Context, installationID string, active bool) error
+}
+
 // MetricsService defines the interface for metrics computation.
 type MetricsService interface {
 	UpdateContributions(ctx context.Context, req IngestRequest) error
