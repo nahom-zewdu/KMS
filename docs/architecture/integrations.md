@@ -12,6 +12,13 @@ KMS uses a GitHub App for repository/event integration. Installation identity is
 
 GitHub push events can trigger durable codebase-analysis work after the ingestion stage.
 
+The signed `installation` webhook maintains the persisted integration lifecycle:
+- `created`, `unsuspend`, and `new_permissions_accepted` activate the mapped installation.
+- `suspend` and `deleted` deactivate it, preventing future tenant resolution through that installation.
+- Lifecycle updates are keyed by the provider's globally unique installation ID and are idempotent. An event that arrives before the frontend installation callback creates its mapping is a safe no-op; the callback persists the active installation afterward.
+
+The frontend setup callback accepts only GitHub's `install` and `update` setup actions. Installation deletion is handled through the signed webhook, not as an installation callback action.
+
 ## Integration principle
 
 Provider identifiers must never be treated as globally interchangeable tenant identifiers. Every provider event must resolve to exactly one company or be rejected/quarantined.
