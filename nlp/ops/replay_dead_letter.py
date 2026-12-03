@@ -9,8 +9,6 @@ import json
 import sys
 from dataclasses import dataclass
 
-from redis.exceptions import RedisError
-
 from utils import init_redis
 
 SOURCE_STREAMS = frozenset(
@@ -97,6 +95,10 @@ def prepare_replay(redis_client, dead_letter_stream: str, dead_letter_id: str) -
     if not company_id or company_id.lower() == "default":
         raise DeadLetterReplayError("dead-letter job has no valid company_id")
 
+    dead_letter_company_id = fields.get("company_id", "").strip()
+    if dead_letter_company_id and dead_letter_company_id != company_id:
+        raise DeadLetterReplayError("dead-letter metadata and job company IDs do not match")
+
     record_id = str(job.get("record_id") or job.get("RecordID") or "").strip()
     if not record_id:
         raise DeadLetterReplayError("dead-letter job has no record_id")
@@ -162,19 +164,21 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
-    redis_client = init_redis()
+    redis_client = None
     try:
+        redis_client = init_redis()
         plan, replayed_id = replay_dead_letter(
             redis_client,
             args.dead_letter_stream,
             args.message_id,
             execute=args.execute,
         )
-    except (DeadLetterReplayError, RedisError, RuntimeError) as exc:
+    except Exception as exc:
         print(json.dumps({"ok": False, "error": str(exc)}), file=sys.stderr)
         return 1
     finally:
-        redis_client.close()
+        if redis_client is not None:
+            redis_client.close()
 
     result = {
         "ok": True,
