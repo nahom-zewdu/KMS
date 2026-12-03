@@ -219,7 +219,7 @@ Persist `events`, `raw_data`, and `ingestion_outbox` in one PostgreSQL transacti
 
 The Go dispatcher claims with `FOR UPDATE SKIP LOCKED` and an expiring publisher lease, publishes to Redis, and only then marks the row published. Because Redis and PostgreSQL are not transactionally coupled, a crash between those operations can publish a duplicate. The chosen contract is **at-least-once**. Duplicate effects must be idempotent; this implementation uses tenant-derived deterministic entity/edge IDs and company-scoped raw-data updates.
 
-The outbox dispatcher retries with capped backoff and moves rows to DB `dead_letter` after 12 claims. Python retries pending stream jobs up to five deliveries with capped delivery-count-based delay, then uses a Lua script to deduplicate the dead-letter write before acknowledging the source. The two dead-letter locations require operator monitoring and replay procedures; neither automated replay nor alerting is included.
+The outbox dispatcher retries with capped backoff and moves rows to DB `dead_letter` after 12 claims. Python retries pending stream jobs up to five deliveries with capped delivery-count-based delay, then uses a Lua script to deduplicate the dead-letter write before acknowledging the source. The two dead-letter locations require operator monitoring. Guarded manual replay commands now exist for both destinations; automated paging and dashboards remain absent.
 
 ## Decision 20: recover Redis pending work with leases, not idle time alone
 
