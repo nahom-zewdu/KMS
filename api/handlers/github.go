@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"math"
 	"net/http"
 	"strings"
 	"time"
@@ -283,7 +284,7 @@ func (h *GitHubHandler) HandleGitHubWebhook(c *gin.Context) {
 	}
 
 	eventType := c.GetHeader("X-GitHub-Event")
-	if eventType != "push" && eventType != "pull_request" && eventType != "issues" {
+	if eventType != "push" && eventType != "pull_request" && eventType != "issues" && eventType != "installation" {
 		log.Printf("RecordID: %s - Unsupported event type %s in %.3fs", deliveryID, eventType, time.Since(start).Seconds())
 		c.JSON(http.StatusOK, gin.H{"status": "unsupported event ignored"})
 		return
@@ -293,6 +294,11 @@ func (h *GitHubHandler) HandleGitHubWebhook(c *gin.Context) {
 	if err := json.Unmarshal(body, &payload); err != nil {
 		log.Printf("RecordID: %s - Failed to parse GitHub payload in %.3fs: %v", deliveryID, time.Since(start).Seconds(), err)
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid event payload"})
+		return
+	}
+
+	if eventType == "installation" {
+		h.handleInstallationLifecycle(c, payload)
 		return
 	}
 
@@ -398,6 +404,47 @@ func (h *GitHubHandler) HandleGitHubWebhook(c *gin.Context) {
 
 	log.Printf("RecordID: %s - Successfully handled %s event in %.3fs", deliveryID, eventType, time.Since(start).Seconds())
 	c.JSON(http.StatusOK, gin.H{"status": "event received"})
+}
+
+// handleInstallationLifecycle keeps persisted integration state aligned with GitHub.
+// The globally unique installation ID is the lookup key; no tenant is accepted from the payload.
+func (h *GitHubHandler) handleInstallationLifecycle(c *gin.Context, payload map[string]interface{}) {
+	installation, ok := payload["installation"].(map[string]interface{})
+	if !ok {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Missing installation metadata"})
+		return
+	}
+	installationIDValue, ok := installation["id"].(float64)
+	if !ok || installationIDValue <= 0 || installationIDValue > 9007199254740991 || math.Trunc(installationIDValue) != installationIDValue {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid installation ID"})
+		return
+	}
+
+	action, _ := payload["action"].(string)
+	var active bool
+	switch strings.TrimSpace(action) {
+	case "created", "unsuspend", "new_permissions_accepted":
+		active = true
+	case "deleted", "suspend":
+		active = false
+	default:
+		c.JSON(http.StatusOK, gin.H{"status": "unsupported installation action ignored"})
+		return
+	}
+
+	lifecycle, ok := h.storage.(domain.GitHubInstallationLifecyclePort)
+	if !ok {
+		log.Printf("GitHub installation lifecycle storage is unavailable")
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "Installation state update is unavailable"})
+		return
+	}
+	installationID := fmt.Sprintf("%.0f", installationIDValue)
+	if err := lifecycle.SetGitHubInstallationActive(c.Request.Context(), installationID, active); err != nil {
+		log.Printf("Failed to update GitHub installation %s state: %v", installationID, err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update installation state"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"status": "installation state updated"})
 }
 
 // extractHeadCommit gets minimal commit info
