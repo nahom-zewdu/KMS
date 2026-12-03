@@ -514,9 +514,9 @@ DECLARE
   admin_count integer;
   current_role text;
 BEGIN
-  SELECT admin_count INTO admin_count
-  FROM public.company_admin_counters
-  WHERE company_id = 'company-a';
+  SELECT counters.admin_count INTO admin_count
+  FROM public.company_admin_counters AS counters
+  WHERE counters.company_id = 'company-a';
   IF admin_count <> 2 THEN
     RAISE EXCEPTION 'promoting a member produced admin counter %, expected 2', admin_count;
   END IF;
@@ -538,9 +538,9 @@ BEGIN
   DELETE FROM public.company_members
   WHERE user_id = '00000000-0000-0000-0000-000000000002'
     AND company_id = 'company-a';
-  SELECT company_admin_counters.admin_count INTO admin_count
-  FROM public.company_admin_counters
-  WHERE company_id = 'company-a';
+  SELECT counters.admin_count INTO admin_count
+  FROM public.company_admin_counters AS counters
+  WHERE counters.company_id = 'company-a';
   IF admin_count <> 1 THEN
     RAISE EXCEPTION 'deleting one of two admins did not decrement counter to one';
   END IF;
@@ -567,7 +567,7 @@ BEGIN
   FROM public.company_members
   WHERE user_id = '00000000-0000-0000-0000-000000000003'
     AND company_id = 'company-b';
-  IF current_role <> 'admin' THEN
+  IF current_role IS DISTINCT FROM 'admin' THEN
     RAISE EXCEPTION 'last admin membership changed after rejected operations';
   END IF;
 END $admin_counter_test$;
