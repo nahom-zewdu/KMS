@@ -15,6 +15,7 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -412,6 +413,48 @@ func (r *SupabaseRepo) ResolveCompanyByIntegration(ctx context.Context, provider
 	companyID, _ := records[0]["company_id"].(string)
 	log.Printf("Resolved company %s for %s:%s in %.3fs", companyID, provider, externalID, time.Since(start).Seconds())
 	return companyID, nil
+}
+
+// SetGitHubInstallationActive records provider-side installation availability.
+// A missing mapping is an idempotent no-op because GitHub may deliver lifecycle
+// events before the installation callback has persisted the mapping.
+func (r *SupabaseRepo) SetGitHubInstallationActive(ctx context.Context, installationID string, active bool) error {
+	installationID = strings.TrimSpace(installationID)
+	parsedID, err := strconv.ParseInt(installationID, 10, 64)
+	if err != nil || parsedID <= 0 { return fmt.Errorf("invalid GitHub installation ID") }
+	projectURL, err := url.Parse(r.projectURL)
+	if err != nil { return fmt.Errorf("parse Supabase project URL: %w", err) }
+	projectURL.Path = strings.TrimRight(projectURL.Path, "/") + "/rest/v1/company_integrations"
+	query := projectURL.Query()
+	query.Set("provider", "eq.github")
+	query.Set("installation_id", "eq."+strconv.FormatInt(parsedID, 10))
+	projectURL.RawQuery = query.Encode()
+	payload, err := json.Marshal(map[string]interface{}{
+		"is_active": active,
+		"updated_at": time.Now().UTC().Format(time.RFC3339),
+	})
+	if err != nil { return fmt.Errorf("encode GitHub installation state: %w", err) }
+	request, err := http.NewRequestWithContext(ctx, http.MethodPatch, projectURL.String(), strings.NewReader(string(payload)))
+	if err != nil { return fmt.Errorf("create GitHub installation update: %w", err) }
+	request.Header.Set("apikey", r.apiKey)
+	request.Header.Set("Authorization", "Bearer "+r.apiKey)
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("Prefer", "return=representation")
+	response, err := r.httpClient.Do(request)
+	if err != nil { return fmt.Errorf("update GitHub installation state: %w", err) }
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK && response.StatusCode != http.StatusNoContent {
+		return fmt.Errorf("GitHub installation update failed with status %d", response.StatusCode)
+	}
+	body, err := io.ReadAll(io.LimitReader(response.Body, maxSupabaseAuthResponseBytes+1))
+	if err != nil { return fmt.Errorf("read GitHub installation update response: %w", err) }
+	if len(body) > maxSupabaseAuthResponseBytes { return fmt.Errorf("GitHub installation update response exceeded size limit") }
+	if response.StatusCode == http.StatusOK {
+		var rows []struct { ID string `json:"id"` }
+		if err := json.Unmarshal(body, &rows); err != nil { return fmt.Errorf("decode GitHub installation update response: %w", err) }
+		if len(rows) > 1 { return fmt.Errorf("GitHub installation ID %d maps to multiple integrations", parsedID) }
+	}
+	return nil
 }
 
 // ResolveCompanyByInstallation looks up company_id from company_integrations using installation_id.
