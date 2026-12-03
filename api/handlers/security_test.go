@@ -549,6 +549,8 @@ func TestGitHubInstallationLifecycleUpdatesIntegrationState(t *testing.T) {
 		action string
 		active bool
 	}{
+		{action: "created", active: true},
+		{action: "new_permissions_accepted", active: true},
 		{action: "deleted", active: false},
 		{action: "unsuspend", active: true},
 		{action: "suspend", active: false},
@@ -557,7 +559,9 @@ func TestGitHubInstallationLifecycleUpdatesIntegrationState(t *testing.T) {
 			"action": test.action,
 			"installation": map[string]interface{}{"id": 987654321},
 		})
-		if err != nil { t.Fatal(err) }
+		if err != nil {
+			t.Fatal(err)
+		}
 		request := httptest.NewRequest(http.MethodPost, "/github", bytes.NewReader(payload))
 		request.Header.Set("X-Hub-Signature-256", testGitHubSignature("webhook-secret", payload))
 		request.Header.Set("X-GitHub-Delivery", "123e4567-e89b-12d3-a456-426614174000")
