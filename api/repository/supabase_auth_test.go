@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -178,6 +179,36 @@ func TestContributionInsertUsesTenantConflictTarget(t *testing.T) {
 		"repo_name":   "org/repo",
 	}); err == nil {
 		t.Fatal("default-company contribution insert succeeded")
+	}
+}
+
+func TestSetGitHubInstallationActiveUsesScopedPatch(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPatch || r.URL.Path != "/rest/v1/company_integrations" {
+			t.Fatalf("request = %s %s, want PATCH company_integrations", r.Method, r.URL.Path)
+		}
+		if got := r.URL.Query().Get("provider"); got != "eq.github" { t.Errorf("provider filter = %q", got) }
+		if got := r.URL.Query().Get("installation_id"); got != "eq.12345" { t.Errorf("installation filter = %q", got) }
+		if r.Header.Get("Authorization") != "Bearer service-api-key" { t.Error("service credential missing") }
+		if r.Header.Get("Prefer") != "return=representation" { t.Errorf("Prefer = %q", r.Header.Get("Prefer")) }
+		var body map[string]interface{}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil { t.Errorf("decode patch body: %v", err) }
+		if body["is_active"] != false { t.Errorf("is_active = %#v, want false", body["is_active"]) }
+		_, _ = fmt.Fprint(w, `[{"id":"integration-1"}]`)
+	}))
+	defer server.Close()
+	repo := newTestSupabaseRepo(t, server.URL, "service-api-key")
+	if err := repo.SetGitHubInstallationActive(context.Background(), "12345", false); err != nil {
+		t.Fatalf("SetGitHubInstallationActive() error = %v", err)
+	}
+}
+
+func TestSetGitHubInstallationActiveRejectsInvalidID(t *testing.T) {
+	repo := newTestSupabaseRepo(t, "http://127.0.0.1:1", "service-api-key")
+	for _, id := range []string{"", "0", "-1", "1.5", "not-an-id"} {
+		if err := repo.SetGitHubInstallationActive(context.Background(), id, false); err == nil {
+			t.Errorf("SetGitHubInstallationActive(%q) succeeded, want validation error", id)
+		}
 	}
 }
 
