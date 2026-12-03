@@ -224,12 +224,21 @@ class RedisStreamConsumer:
             )
         except Exception as exc:
             logger.exception("Handler failed for %s/%s", stream, msg_id)
-            try:
-                deliveries = self._delivery_count(stream, msg_id)
-                if deliveries >= self.max_deliveries:
-                    self._dead_letter(stream, msg_id, data, exc, deliveries)
-            except Exception:
-                logger.exception("Failed to account for or dead-letter %s/%s", stream, msg_id)
+            if lease_lost.is_set():
+                # Another worker may own this message now. Do not acknowledge or
+                # dead-letter it based on this worker's delivery count.
+                logger.warning(
+                    "Leaving %s/%s pending after processing lease loss",
+                    stream,
+                    msg_id,
+                )
+            else:
+                try:
+                    deliveries = self._delivery_count(stream, msg_id)
+                    if deliveries >= self.max_deliveries:
+                        self._dead_letter(stream, msg_id, data, exc, deliveries)
+                except Exception:
+                    logger.exception("Failed to account for or dead-letter %s/%s", stream, msg_id)
         finally:
             heartbeat_stop.set()
             heartbeat.join(timeout=max(1.0, self.lease_ttl_ms / 1000))

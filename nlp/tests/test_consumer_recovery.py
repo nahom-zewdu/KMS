@@ -245,6 +245,22 @@ class ConsumerRecoveryTests(unittest.TestCase):
                 self.assertEqual(len(redis.dead_letters), 1)
                 self.assertEqual(redis.acked, [("slack_jobs", "ingestion", "1-0")])
 
+    def test_lost_lease_does_not_dead_letter_or_ack_exhausted_message(self):
+        handler = RecordingHandler()
+        redis = FakeRedis(pending=[self.pending(deliveries=5)])
+        consumer = self.make_consumer(redis, handler, max_deliveries=5)
+
+        # Simulate a heartbeat observing that another worker owns the lease.
+        consumer._heartbeat = lambda _key, _token, _stop, lease_lost: lease_lost.set()
+
+        consumer._process_message(
+            "slack_jobs", "1-0", self.pending()["data"], handler
+        )
+
+        self.assertEqual(redis.dead_letters, [])
+        self.assertEqual(redis.acked, [])
+        self.assertEqual(len(redis.pending), 1)
+
     def test_retry_after_database_side_effect_is_idempotent(self):
         handler = IdempotentSideEffectHandler()
         redis = FakeRedis(pending=[self.pending(deliveries=1)])
