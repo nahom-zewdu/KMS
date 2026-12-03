@@ -653,3 +653,12 @@ contract.
 No live Supabase project was contacted or changed. The actual request token
 and deployed environment remain the next diagnostic prerequisites. No rate
 limiting work was started.
+
+
+## Consolidated audit implementation — 2026-12-03
+
+The broad source review identified two immediate correctness gaps and several operational follow-ups.
+
+- **GitHub installation lifecycle — IMPLEMENTED:** signed `installation` webhooks now update the mapped `company_integrations.is_active` state for create, suspend, unsuspend, permission-acceptance, and deletion actions. The update is scoped by installation ID and is idempotent. Frontend setup callbacks accept only `install` and `update`. Handler and PostgREST request tests were added. GitHub Actions did not report a workflow run for the direct commits; execution remains unverified in CI.
+- **Last workspace admin — IMPLEMENTED; SQL VERIFICATION BLOCKED:** a service-only per-company counter and membership trigger enforce the invariant inside PostgreSQL, including direct writes that bypass frontend preflight. The migration fails closed if an existing company has no admin. The disposable tenant harness now covers counter initialization, promotion, decrement, and rejected last-admin demotion/deletion. Run the harness against disposable PostgreSQL before applying the migration anywhere. No live database was touched.
+- **Remaining operational work:** outbox/Redis dead-letter replay and alerting, bounded worker shutdown, shared rate/concurrency controls, and real Redis/PostgreSQL failure-injection coverage. These remain separate implementation items; no exactly-once guarantee is claimed.
