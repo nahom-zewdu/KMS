@@ -111,6 +111,14 @@ accepted as user identities.
   bytes), `INTERNAL_SERVICE_ISSUER`, and `INTERNAL_SERVICE_AUDIENCE`. These
   values are separate from user-token verification and must remain server-side.
 
+## Decision 21: enforce the last-admin invariant in PostgreSQL
+
+Frontend preflight checks are useful for returning a friendly conflict response, but they cannot protect against concurrent role changes or alternate write paths. A database trigger now maintains a private per-company administrator counter. Admin demotion and deletion use a conditional atomic decrement that succeeds only while more than one administrator remains; otherwise the entire membership write fails. Promotion and insertion update the same counter in the membership transaction.
+
+The trigger also rejects changes to membership identity or owner status through generic membership updates. A deferred company-insert constraint requires the new workspace to have an administrator by transaction commit. The counter table is RLS-enabled and unavailable to browser roles. The counter's foreign key intentionally blocks workspace deletion until a dedicated deletion lifecycle is implemented.
+
+The migration and disposable SQL harness are implemented. PostgreSQL execution remains **BLOCKED** until `schema/tests/tenant_rls.sql` runs against a disposable PostgreSQL/Supabase-compatible database. No live database was changed.
+
 ### Verification boundary
 
 The local configuration's Supabase project URL matches the project reported
