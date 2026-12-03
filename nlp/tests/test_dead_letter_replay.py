@@ -110,3 +110,9 @@ def test_rejects_stream_mismatch():
     redis = FakeRedis(entry(source_stream="github_jobs"))
     with pytest.raises(DeadLetterReplayError, match="does not match"):
         replay_dead_letter(redis, "slack_jobs_dead_letter", "2-0")
+
+
+def test_rejects_dead_letter_metadata_tenant_mismatch():
+    redis = FakeRedis(entry(company_id="company-b"))
+    with pytest.raises(DeadLetterReplayError, match="metadata and job"):
+        replay_dead_letter(redis, "slack_jobs_dead_letter", "2-0")
