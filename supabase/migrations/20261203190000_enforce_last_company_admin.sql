@@ -4,7 +4,7 @@
 BEGIN;
 
 CREATE TABLE IF NOT EXISTS public.company_admin_counters (
-  company_id text PRIMARY KEY REFERENCES public.companies(id) ON DELETE CASCADE,
+  company_id text PRIMARY KEY REFERENCES public.companies(id),
   admin_count integer NOT NULL CHECK (admin_count >= 0)
 );
 
