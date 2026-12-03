@@ -5,7 +5,11 @@ import json
 import sys
 import uuid
 
+from dotenv import load_dotenv
+
 from utils import init_supabase
+
+load_dotenv()
 
 
 class OutboxReplayError(ValueError):
@@ -57,7 +61,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         client = init_supabase()
         row, requeued = requeue_outbox(client, args.outbox_id, execute=args.execute)
-    except (OutboxReplayError, Exception) as exc:
+    except Exception as exc:
         print(json.dumps({"ok": False, "error": str(exc)}), file=sys.stderr)
         return 1
 
