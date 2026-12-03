@@ -7,7 +7,9 @@ The original dead-letter record is retained as the audit trail.
 import argparse
 import json
 import sys
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
+
+from redis.exceptions import RedisError
 
 from utils import init_redis
 
@@ -159,13 +161,21 @@ def main(argv: list[str] | None = None) -> int:
             args.message_id,
             execute=args.execute,
         )
-    except (DeadLetterReplayError, RuntimeError) as exc:
+    except (DeadLetterReplayError, RedisError, RuntimeError) as exc:
         print(json.dumps({"ok": False, "error": str(exc)}), file=sys.stderr)
         return 1
     finally:
         redis_client.close()
 
-    result = {"ok": True, "mode": "replay" if args.execute else "dry_run", **asdict(plan)}
+    result = {
+        "ok": True,
+        "mode": "replay" if args.execute else "dry_run",
+        "dead_letter_stream": plan.dead_letter_stream,
+        "dead_letter_id": plan.dead_letter_id,
+        "target_stream": plan.target_stream,
+        "company_id": plan.company_id,
+        "record_id": plan.record_id,
+    }
     if replayed_id is not None:
         result["replayed_message_id"] = replayed_id
     print(json.dumps(result, sort_keys=True))
