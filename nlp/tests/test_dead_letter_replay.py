@@ -92,6 +92,11 @@ def test_execute_replays_once_and_keeps_dead_letter_record():
             "company_id": "company-a",
             "payload": {"company_id": "company-b"},
         },
+        {
+            "record_id": "r1",
+            "company_id": "company-a",
+            "payload": {"record_id": "another-delivery"},
+        },
     ],
 )
 def test_rejects_invalid_tenant_or_job_shape(job):
