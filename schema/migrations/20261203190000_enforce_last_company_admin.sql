@@ -53,10 +53,10 @@ AS $$
 BEGIN
   IF TG_OP = 'INSERT' THEN
     IF NEW.role = 'admin' THEN
-      INSERT INTO public.company_admin_counters (company_id, admin_count)
+      INSERT INTO public.company_admin_counters AS counters (company_id, admin_count)
       VALUES (NEW.company_id, 1)
       ON CONFLICT (company_id) DO UPDATE
-      SET admin_count = public.company_admin_counters.admin_count + 1;
+      SET admin_count = counters.admin_count + 1;
     END IF;
     RETURN NEW;
   END IF;
