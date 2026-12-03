@@ -105,6 +105,8 @@ VALUES ('60000000-0000-0000-0000-000000000001','engineer','org/repo-a',3);
 \ir ../migrations/20261101_events_company_scope.sql
 \ir ../migrations/20261101_ingestion_outbox.sql
 \ir ../migrations/20261101_ingestion_outbox.sql
+\ir ../migrations/20261203200000_add_outbox_replay_rpc.sql
+\ir ../migrations/20261203200000_add_outbox_replay_rpc.sql
 INSERT INTO public.company_members VALUES
   ('10000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000001','company-a','admin',true),
   ('10000000-0000-0000-0000-000000000002','00000000-0000-0000-0000-000000000002','company-a','member',false),
@@ -448,7 +450,35 @@ BEGIN
     claimed_id, 'retry-dispatcher', 'redis still unavailable', 2
   );
   IF status <> 'dead_letter' THEN RAISE EXCEPTION 'exhausted failure status was %, expected dead_letter', status; END IF;
-END $$;
+END $;
+DO $outbox_replay_test$
+DECLARE
+  outbox_id uuid;
+  requeued boolean;
+  current_status text;
+  current_attempt_count integer;
+BEGIN
+  SELECT id INTO outbox_id
+  FROM public.ingestion_outbox
+  WHERE delivery_id='outbox-delivery-retry';
+
+  requeued := public.requeue_ingestion_outbox(outbox_id);
+  IF NOT requeued THEN
+    RAISE EXCEPTION 'dead-letter outbox row was not requeued';
+  END IF;
+
+  SELECT status, attempt_count
+  INTO current_status, current_attempt_count
+  FROM public.ingestion_outbox
+  WHERE id=outbox_id;
+  IF current_status <> 'pending' OR current_attempt_count <> 0 THEN
+    RAISE EXCEPTION 'requeued outbox row has status %, attempts %', current_status, current_attempt_count;
+  END IF;
+
+  IF public.requeue_ingestion_outbox(outbox_id) THEN
+    RAISE EXCEPTION 'repeated outbox replay unexpectedly changed a pending row';
+  END IF;
+END $outbox_replay_test$;
 DO $$
 DECLARE
   rejected boolean := false;
