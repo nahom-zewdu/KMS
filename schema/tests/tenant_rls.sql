@@ -191,7 +191,11 @@ BEGIN
     RAISE EXCEPTION 'service_role cannot execute outbox replay RPC';
   END IF;
 END $krt$;
-DO $$ DECLARE row_count integer; BEGIN
+RESET ROLE;
+-- Use the backend role to reach the deferred invariant trigger. The browser
+-- role is correctly denied INSERT on companies before the trigger can run.
+SET ROLE service_role;
+DO $ DECLARE row_count integer; BEGIN
   BEGIN
     BEGIN
       INSERT INTO public.companies (id, name) VALUES ('company-without-admin', 'No Admin');
@@ -233,8 +237,11 @@ DO $$ DECLARE row_count integer; BEGIN
   END IF;
   SELECT count(*) INTO row_count FROM public.company_members;
   IF row_count <> 2 THEN RAISE EXCEPTION 'membership visibility or recursive policy failure: expected 2 got %', row_count; END IF;
-END $$;
-DO $$ BEGIN
+END $;
+RESET ROLE;
+SET ROLE authenticated;
+SET request.jwt.claim.sub = '00000000-0000-0000-0000-000000000001';
+DO $ BEGIN
   BEGIN
     INSERT INTO public.company_members (id,user_id,company_id,role,is_owner)
     VALUES ('10000000-0000-0000-0000-000000000004', auth.uid(), 'company-b', 'admin', true);
