@@ -596,16 +596,16 @@ BEGIN
     RAISE EXCEPTION 'promoting a member produced admin counter %, expected 2', admin_count;
   END IF;
 
-  SELECT admin_count INTO admin_count
-  FROM public.company_admin_counters
-  WHERE company_id = 'company-b';
+  SELECT counters.admin_count INTO admin_count
+  FROM public.company_admin_counters AS counters
+  WHERE counters.company_id = 'company-b';
   IF admin_count <> 1 THEN
     RAISE EXCEPTION 'existing single-admin workspace counter is %, expected 1', admin_count;
   END IF;
 
-  SELECT admin_count INTO admin_count
-  FROM public.company_admin_counters
-  WHERE company_id = 'company-c';
+  SELECT counters.admin_count INTO admin_count
+  FROM public.company_admin_counters AS counters
+  WHERE counters.company_id = 'company-c';
   IF admin_count <> 1 THEN
     RAISE EXCEPTION 'new workspace owner produced admin counter %, expected 1', admin_count;
   END IF;
