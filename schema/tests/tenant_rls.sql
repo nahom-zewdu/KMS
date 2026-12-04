@@ -480,7 +480,7 @@ BEGIN
     claimed_id, 'retry-dispatcher', 'redis still unavailable', 2
   );
   IF status <> 'dead_letter' THEN RAISE EXCEPTION 'exhausted failure status was %, expected dead_letter', status; END IF;
-END $;
+END $$;
 DO $outbox_replay_test$
 DECLARE
   outbox_id uuid;
