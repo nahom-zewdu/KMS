@@ -243,7 +243,7 @@ DO $$ DECLARE row_count integer; BEGIN
   SELECT count(*) INTO row_count FROM public.company_members;
   IF row_count <> 2 THEN RAISE EXCEPTION 'membership visibility or recursive policy failure: expected 2 got %', row_count; END IF;
 END $$;
-DO $ BEGIN
+DO $$ BEGIN
   BEGIN
     INSERT INTO public.company_members (id,user_id,company_id,role,is_owner)
     VALUES ('10000000-0000-0000-0000-000000000004', auth.uid(), 'company-b', 'admin', true);
