@@ -192,10 +192,10 @@ BEGIN
   END IF;
 END $krt$;
 RESET ROLE;
--- Use the backend role to reach the deferred invariant trigger. The browser
--- role is correctly denied INSERT on companies before the trigger can run.
+-- The authenticated browser role is denied INSERT on companies before the
+-- deferred invariant trigger can run. Use service_role to exercise the trigger.
 SET ROLE service_role;
-DO $ DECLARE row_count integer; BEGIN
+DO $$ DECLARE row_count integer; BEGIN
   BEGIN
     BEGIN
       INSERT INTO public.companies (id, name) VALUES ('company-without-admin', 'No Admin');
@@ -208,6 +208,11 @@ DO $ DECLARE row_count integer; BEGIN
       RAISE EXCEPTION 'company without an administrator was not rolled back';
     END IF;
   END;
+END $$;
+RESET ROLE;
+SET ROLE authenticated;
+SET request.jwt.claim.sub = '00000000-0000-0000-0000-000000000001';
+DO $$ DECLARE row_count integer; BEGIN
   SELECT count(*) INTO row_count FROM public.entities;
   IF row_count <> 1 THEN RAISE EXCEPTION 'cross-company entity read: expected 1 got %', row_count; END IF;
   SELECT count(*) INTO row_count FROM public.companies;
@@ -237,10 +242,7 @@ DO $ DECLARE row_count integer; BEGIN
   END IF;
   SELECT count(*) INTO row_count FROM public.company_members;
   IF row_count <> 2 THEN RAISE EXCEPTION 'membership visibility or recursive policy failure: expected 2 got %', row_count; END IF;
-END $;
-RESET ROLE;
-SET ROLE authenticated;
-SET request.jwt.claim.sub = '00000000-0000-0000-0000-000000000001';
+END $$;
 DO $ BEGIN
   BEGIN
     INSERT INTO public.company_members (id,user_id,company_id,role,is_owner)
