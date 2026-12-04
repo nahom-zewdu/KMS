@@ -587,7 +587,7 @@ SET ROLE service_role;
 DO $admin_counter_test$
 DECLARE
   admin_count integer;
-  current_role text;
+  membership_role text;
 BEGIN
   SELECT counters.admin_count INTO admin_count
   FROM public.company_admin_counters AS counters
@@ -638,11 +638,11 @@ BEGIN
     NULL;
   END;
 
-  SELECT role INTO current_role
-  FROM public.company_members
-  WHERE user_id = '00000000-0000-0000-0000-000000000003'
-    AND company_id = 'company-b';
-  IF current_role IS DISTINCT FROM 'admin' THEN
+  SELECT cm.role INTO membership_role
+  FROM public.company_members AS cm
+  WHERE cm.user_id = '00000000-0000-0000-0000-000000000003'
+    AND cm.company_id = 'company-b';
+  IF membership_role IS DISTINCT FROM 'admin' THEN
     RAISE EXCEPTION 'last admin membership changed after rejected operations';
   END IF;
 END $admin_counter_test$;
