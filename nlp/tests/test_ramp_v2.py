@@ -711,6 +711,10 @@ def test_workflow_label_uses_qualified_behavioral_boundary(relation_type, expect
     assert workflow.name == expected_label
     candidate = planner.engine.from_workflow(workflow)
     assert planner._title(candidate) == f"Trace the observed {expected_label}"
+    assert candidate.objective == (
+        f"Trace the observed {expected_label} across the referenced implementation surfaces, "
+        "separating verified relationships from unknown control or data flow."
+    )
 
 def test_ownership_signals_generate_maintainer_discovery_without_claiming_owners():
     planner = planner_with_evidence([
