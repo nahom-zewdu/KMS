@@ -1244,6 +1244,39 @@ def test_candidate_selection_caps_plan_and_drops_near_duplicate_workflows():
     assert selected_workflows == ["workflow-a", "workflow-b", "workflow-c"]
     assert len(selected) <= engine.MAX_PLAN_STEPS
 
+def test_role_surface_links_matching_change_history_and_requires_team_validation():
+    planner = planner_with_evidence([
+        surface("api/handlers/checkout.go", 0.95),
+        surface("api/services/payment.go", 0.9),
+        surface("web/components/checkout.tsx", 0.8),
+    ])
+    planner.evidence.github_history = Mock(return_value=[
+        {
+            "ref": "github-commit:delivery-1:" + "a" * 40,
+            "repository_id": "repo-1",
+            "repository_full_name": "acme/service",
+            "commit_sha": "a" * 40,
+            "message": "Validate checkout request",
+            "author_name": "alice",
+            "created_at": "2026-12-01T09:00:00Z",
+            "file_paths": ["api/handlers/checkout.go"],
+        },
+    ])
+    planner.store.save_plan = Mock()
+
+    plan = planner.generate("backend-engineer", "company-1")
+    step = next(
+        item for item in plan["steps"]
+        if item["machine"]["candidate_type"] == "role-surface"
+    )
+
+    assert "github-commit:delivery-1:" + "a" * 40 in step["machine"]["evidence_refs"]
+    assert any(item["source"] == "github_commit" for item in step["evidence"])
+    assert "commit diffs" in step["do"]
+    assert "team's confirmation" in step["done_when"]
+    assert "provisional" in step["machine"]["selection_reason"]
+
+
 def test_synthetic_frontend_ramp_prioritizes_frontend_surfaces_over_backend_paths():
     planner = planner_with_evidence([
         surface("web/src/components/checkout.tsx", 0.95),
