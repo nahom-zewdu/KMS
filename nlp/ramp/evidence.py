@@ -409,22 +409,130 @@ class RampEvidenceStore:
         return result
 
     def github_history(self, company_id: str) -> List[Dict[str, Any]]:
-        """Return recent GitHub-derived raw knowledge for corroboration."""
+        """Return normalized, tenant-scoped push commits linked to active indexed files.
+
+        The webhook stores a bounded GitHub push payload in events. Only commits
+        whose changed paths still resolve inside the repository's active snapshot
+        are returned. Commit messages are evidence labels, never interpreted as
+        proof of behavior, test coverage, or review policy.
+        """
         self._require_company_id(company_id)
-        response = self._retrieve(
-            "raw_data",
-            "list GitHub history",
-            lambda: (
-                self.supabase.table("raw_data")
-                .select("record_id, event_id, source, content, created_at")
-                .eq("company_id", company_id)
-                .eq("source", "github")
-                .order("created_at", desc=True)
-                .limit(200)
-                .execute()
-            ),
-        )
-        return [row for row in (getattr(response, "data", []) or []) if isinstance(row, dict)]
+        repositories = self._repository_records(company_id)
+        repo_by_name = {
+            str(row.get("full_name") or "").lower(): row
+            for row in repositories if row.get("id") and row.get("full_name")
+        }
+        if not repo_by_name:
+            return []
+
+        active_paths_by_repo: Dict[str, set[str]] = {}
+        for repository in repo_by_name.values():
+            repository_id = str(repository["id"])
+            active_snapshot_id = str(repository.get("active_snapshot_id") or "")
+            if not active_snapshot_id:
+                continue
+            files = self._retrieve(
+                "codebase_files",
+                "resolve active GitHub history paths",
+                lambda repository_id=repository_id: (
+                    self.supabase.table("codebase_files")
+                    .select("file_path,snapshot_id")
+                    .eq("repository_id", repository_id)
+                    .limit(10000)
+                    .execute()
+                ),
+            )
+            active_paths_by_repo[repository_id] = {
+                str(item.get("file_path"))
+                for item in (getattr(files, "data", []) or [])
+                if isinstance(item, dict)
+                and item.get("file_path")
+                and str(item.get("snapshot_id") or "") == active_snapshot_id
+            }
+
+        events: List[Dict[str, Any]] = []
+        page_size = 500
+        max_events = 2000
+        for offset in range(0, max_events, page_size):
+            response = self._retrieve(
+                "github_history",
+                "list tenant-scoped GitHub push history",
+                lambda offset=offset: (
+                    self.supabase.table("events")
+                    .select("delivery_id,company_id,event_type,payload,created_at")
+                    .eq("company_id", company_id)
+                    .eq("source", "github")
+                    .eq("event_type", "push")
+                    .order("created_at", desc=True)
+                    .range(offset, offset + page_size - 1)
+                    .execute()
+                ),
+            )
+            page = getattr(response, "data", []) or []
+            events.extend(row for row in page if isinstance(row, dict))
+            if len(page) < page_size:
+                break
+
+        result: List[Dict[str, Any]] = []
+        seen_commits = set()
+        for event in events:
+            if str(event.get("company_id") or "") != company_id:
+                continue
+            payload = event.get("payload")
+            if isinstance(payload, str):
+                try:
+                    payload = json.loads(payload)
+                except (TypeError, ValueError):
+                    continue
+            if not isinstance(payload, dict):
+                continue
+            repo_name = str(payload.get("repo") or "").strip()
+            repository = repo_by_name.get(repo_name.lower())
+            if not repository:
+                continue
+            repository_id = str(repository["id"])
+            active_paths = active_paths_by_repo.get(repository_id, set())
+            commits = payload.get("commits")
+            if not isinstance(commits, list):
+                continue
+            for index, commit in enumerate(commits):
+                if not isinstance(commit, dict):
+                    continue
+                sha = str(commit.get("id") or "").strip().lower()
+                if not re.fullmatch(r"[0-9a-f]{40}", sha) or sha in seen_commits:
+                    continue
+                changed = []
+                for field in ("added", "modified", "removed"):
+                    values = commit.get(field)
+                    if isinstance(values, list):
+                        changed.extend(
+                            str(value).strip() for value in values
+                            if isinstance(value, str) and value.strip()
+                        )
+                matched_paths = sorted(set(changed) & active_paths)
+                if not matched_paths:
+                    continue
+                author = commit.get("author")
+                author_name = ""
+                if isinstance(author, dict):
+                    author_name = str(author.get("username") or author.get("name") or "").strip()
+                message = str(commit.get("message") or "").strip()[:500]
+                if not message:
+                    continue
+                seen_commits.add(sha)
+                result.append({
+                    "ref": f"github-commit:{event.get('delivery_id')}:{sha}",
+                    "delivery_id": str(event.get("delivery_id") or ""),
+                    "repository_id": repository_id,
+                    "repository_full_name": str(repository.get("full_name") or repo_name),
+                    "commit_sha": sha,
+                    "message": message,
+                    "author_name": author_name or None,
+                    "created_at": str(commit.get("timestamp") or event.get("created_at") or ""),
+                    "file_paths": matched_paths,
+                    "default_branch": repository.get("default_branch") or "HEAD",
+                })
+        return result
 
     def contribution_issues(self, company_id: str) -> List[Dict[str, Any]]:
         """Return conservative contribution leads from tenant-scoped GitHub issue events.
