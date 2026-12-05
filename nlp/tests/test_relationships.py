@@ -227,3 +227,81 @@ def test_snapshot_file_inventory_is_paginated_past_postgrest_default_limit():
     assert len(rows) == 1001
     assert rows[-1]["file_path"] == "pkg/file_1000.py"
 
+def test_indexer_persists_composed_route_operation_with_snapshot_provenance():
+    repository_rows = [
+        {"file_path": "api/handlers/routes.go", "language": "Go", "repository_id": "repo-1"},
+        {"file_path": "api/handlers/github.go", "language": "Go", "repository_id": "repo-1"},
+        {"file_path": "api/go.mod", "language": "Unknown", "repository_id": "repo-1"},
+    ]
+    queries = {
+        "repositories": Query([{"id": "repo-1"}]),
+        "codebase_files": Query(repository_rows),
+    }
+    supabase = Mock()
+    supabase.table.side_effect = lambda name: queries[name]
+    supabase.rpc.return_value.execute.return_value = Mock(data=1)
+
+    class Content:
+        def __init__(self, text):
+            self.decoded_content = text.encode()
+
+    source = {
+        "api/handlers/routes.go": """
+func SetupRoutes() {
+    githubHandler := NewGitHubHandler()
+    router.POST("/github", githubHandler.HandleGitHubWebhook)
+}
+""",
+        "api/handlers/github.go": """
+type GitHubHandler struct {
+    githubIngest domain.GitHubIngestService
+}
+func (h *GitHubHandler) HandleGitHubWebhook(c *gin.Context) {
+    if err := h.githubIngest.IngestGitHubEvent(c, req); err != nil {
+        return
+    }
+}
+""",
+        "api/go.mod": "module example.com/service\n",
+    }
+    repo = Mock(full_name="acme/service")
+    repo.get_contents.side_effect = lambda path, ref=None: Content(source[path])
+    github = Mock()
+    github.get_repo.return_value = repo
+
+    indexer = ImplementationRelationshipIndexer(supabase, github)
+    revision = "a" * 40
+    assert indexer.index_repository(
+        "acme/service", "company-1", source_revision=revision,
+        snapshot_id="snapshot-1",
+    ) == 1
+
+    rpc_name, rpc_args = supabase.rpc.call_args.args
+    assert rpc_name == "replace_snapshot_implementation_edges"
+    assert rpc_args["p_snapshot_id"] == "snapshot-1"
+    assert len(rpc_args["p_edges"]) == 1
+
+    edge = rpc_args["p_edges"][0]
+    assert edge["type"] == "ROUTE_HANDLER_OPERATION"
+    assert edge["company_id"] == "company-1"
+    assert edge["source_id"] == indexer._file_entity_id(
+        "acme/service", "company-1", "api/handlers/routes.go"
+    )
+    assert edge["target_id"] == indexer._file_entity_id(
+        "acme/service", "company-1", "api/handlers/github.go"
+    )
+    assert edge["metadata"]["repository_id"] == "repo-1"
+    assert edge["metadata"]["source_revision"] == revision
+    assert edge["metadata"]["extractor_id"] == "kms.go.gin.behavioral"
+    assert edge["metadata"]["extractor_version"] == "1"
+    assert edge["metadata"]["detail"].endswith(
+        "directly calls githubIngest.IngestGitHubEvent"
+    )
+
+    route_provenance, call_provenance = edge["metadata"]["provenance"]
+    assert route_provenance["source_file"] == "api/handlers/routes.go"
+    assert route_provenance["observation"] == "direct"
+    assert call_provenance["source_file"] == "api/handlers/github.go"
+    assert call_provenance["observation"] == "direct"
+    assert route_provenance["source_revision"] == call_provenance["source_revision"] == revision
+
