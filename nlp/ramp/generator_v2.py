@@ -350,25 +350,67 @@ class RampPlanner:
         if not relevant:
             return None
         refs = [surface.path for surface in relevant[:8]]
+        relevant_paths = set(refs)
+        corroborating = [
+            item for item in evidence
+            if (
+                item.kind == "github_commit"
+                and relevant_paths.intersection(
+                    path for path in item.metadata.get("file_paths", [])
+                    if isinstance(path, str)
+                )
+            ) or (
+                item.kind == "ownership_signal"
+                and item.metadata.get("file_path") in relevant_paths
+            )
+        ]
+        evidence_refs = list(refs)
+        evidence_refs.extend(
+            item.ref for item in corroborating if item.ref not in evidence_refs
+        )
+        corroboration_note = (
+            "Relevant commit or historical-contributor records are linked for review. "
+            if corroborating else
+            "No matching change-history or contributor records are available. "
+        )
         return RampCandidate(
             candidate_id=f"role-surface:{company_id}:{role}",
             candidate_type="role-surface",
             stage="role_surface",
-            objective=f"Identify the implementation surfaces most relevant to the {role} role and understand what remains uncertain.",
+            objective=f"Investigate candidate implementation surfaces for the {role} role and validate whether they match the team's actual responsibilities.",
             implementation_refs=refs,
-            evidence_refs=refs,
+            evidence_refs=evidence_refs,
             prerequisites=[orientation.candidate_id] if orientation else [],
-            role_relevance=1.0,
+            # Path vocabulary is only a weak discovery signal; corroborating history
+            # improves the investigation context but still cannot prove role ownership.
+            role_relevance=0.7,
             prerequisite_value=0.85,
-            evidence_strength=0.9,
-            workflow_value=0.7,
-            actionability=0.85,
+            evidence_strength=0.7 if corroborating else 0.55,
+            workflow_value=0.65,
+            actionability=0.9,
             verification_strength=0.9,
-            help_available=0.7 if any(surface.last_author for surface in relevant) else 0.0,
+            help_available=0.0,
             risk="low",
             company_scoped=True,
-            concrete_action="Inspect the indexed role-relevant files and modules, group them by implementation boundary, and identify one boundary that the role is likely to work in. Treat path-based relevance as a discovery signal, not proof of ownership.",
-            verification_method="Confirm the proposed role surface by reading source and available ownership/history evidence; record unsupported responsibility as unknown.",
+            concrete_action=(
+                "Choose one candidate boundary from the linked files. Read its entry points "
+                "and neighboring implementation, then compare the responsibility you observe "
+                "with the linked commit diffs or historical-contributor signals when present. "
+                "Ask the team to confirm whether this boundary belongs to the role; do not infer "
+                "ownership from names or paths."
+            ),
+            verification_method=(
+                "Write a short responsibility statement backed by specific source behavior, "
+                "cite any relevant change or contributor records you inspected, and record the "
+                "team's confirmation or leave the role mapping explicitly provisional."
+            ),
+            metadata={
+                "selection_reason": (
+                    "Selected from role-token matches as weak discovery signals. "
+                    + corroboration_note
+                    + "Neither paths nor historical activity establish current role ownership."
+                ),
+            },
         )
 
     def _change_history_candidate(
