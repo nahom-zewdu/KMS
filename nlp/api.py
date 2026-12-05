@@ -356,7 +356,7 @@ async def generate_ramp(
     try:
         identity = require_authenticated_identity(authorization, legacy_user_id=legacy_user_id)
         company_id = require_company_id(company_id_header or payload.get("company_id"), "company_id")
-        require_company_membership(identity["user_id"], company_id)
+        require_company_membership(identity["user_id"], company_id, require_role="manager")
         plan = ramp_generator.generate(
             role=payload.get("role") or "software-engineer",
             company_id=company_id,
