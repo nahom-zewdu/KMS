@@ -850,8 +850,8 @@ class RampPlanner:
                 "surfaces and verify their responsibilities in source."
             ),
             "workflow": (
-                "The role surface narrows the search; this step follows only a behavior path supported "
-                "by qualified implementation relationships."
+                "Qualified behavioral relationship evidence identifies this bounded path; trace it "
+                "before making assumptions about role responsibility."
             ),
             "change_model": (
                 "After identifying relevant code, inspect its actual change history or contributor "
