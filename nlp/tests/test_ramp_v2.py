@@ -688,7 +688,29 @@ def test_workflow_step_title_uses_observed_workflow_label():
     candidate = planner.engine.from_workflow(workflow)
 
     assert candidate.metadata["workflow_name"] == workflow.name
-    assert planner._title(candidate) == "Trace the observed api implementation flow"
+    assert planner._title(candidate) == "Trace the observed observed call path"
+
+
+@pytest.mark.parametrize(
+    ("relation_type", "expected_label"),
+    [
+        ("ROUTE_HANDLER_OPERATION", "route-to-handler operation path"),
+        ("HANDLER_INVOKES", "handler-to-operation path"),
+        ("ROUTE_HANDLES", "route-to-handler path"),
+        ("INVOKES", "observed invocation path"),
+    ],
+)
+def test_workflow_label_uses_qualified_behavioral_boundary(relation_type, expected_label):
+    planner = RampPlanner(Mock())
+    workflow = planner.workflows.discover(
+        [surface("api/routes/orders.go"), surface("api/handlers/orders.go")],
+        [relation("api/routes/orders.go", "api/handlers/orders.go", relation_type=relation_type)],
+        "backend-engineer",
+    )[0]
+
+    assert workflow.name == expected_label
+    candidate = planner.engine.from_workflow(workflow)
+    assert planner._title(candidate) == f"Trace the observed {expected_label}"
 
 def test_ownership_signals_generate_maintainer_discovery_without_claiming_owners():
     planner = planner_with_evidence([
