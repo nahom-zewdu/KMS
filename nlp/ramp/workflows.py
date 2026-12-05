@@ -382,8 +382,13 @@ class WorkflowDiscoverer:
 
     @staticmethod
     def _contains_any(value: str, tokens: Sequence[str]) -> bool:
-        lowered = (value or "").lower()
-        return any(token in lowered for token in tokens)
+        parts = set(re.findall(r"[a-z0-9]+", (value or "").lower()))
+        return any(
+            token in parts
+            or token + "s" in parts
+            or (token.endswith("y") and token[:-1] + "ies" in parts)
+            for token in tokens
+        )
 
     @staticmethod
     def _role_tokens(role: str) -> Sequence[str]:
