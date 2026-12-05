@@ -73,6 +73,23 @@ class RampPlanner:
             for issue in contribution_issues
         )
         evidence.extend(
+            Evidence(
+                ref=str(item["ref"]),
+                source="edges",
+                kind="ownership_signal",
+                strength="direct",
+                detail=(
+                    f"Latest indexed contributor for {item['file_path']}: "
+                    f"{item['person_name']}. This is historical contribution evidence, "
+                    "not proof of current ownership or maintainer availability."
+                ),
+                repository_id=str(item["repository_id"]),
+                metadata=item,
+            )
+            for item in ownership
+            if item.get("ref") and item.get("file_path") and item.get("person_name")
+        )
+        evidence.extend(
             self._optional_evidence(
                 "implementation_relationships",
                 lambda: self.evidence.implementation_relationships(company_id),
@@ -202,10 +219,21 @@ class RampPlanner:
             candidate = self._with_prerequisite(candidate, role_surface.candidate_id if role_surface else "")
             candidates.append(candidate)
 
+        ownership_candidate = self._ownership_candidate(
+            role, company_id, ownership, surfaces, role_surface
+        )
+        if ownership_candidate:
+            candidates.append(ownership_candidate)
+
+        contribution_prerequisite = (
+            ownership_candidate.candidate_id if ownership_candidate
+            else role_surface.candidate_id if role_surface
+            else orientation.candidate_id if orientation
+            else ""
+        )
         candidates.extend(
             self._contribution_candidates(
-                role, company_id, contribution_issues, surfaces,
-                role_surface.candidate_id if role_surface else (orientation.candidate_id if orientation else ""),
+                role, company_id, contribution_issues, surfaces, contribution_prerequisite,
             )
         )
         return candidates
@@ -283,6 +311,76 @@ class RampPlanner:
             company_scoped=True,
             concrete_action="Inspect the indexed role-relevant files and modules, group them by implementation boundary, and identify one boundary that the role is likely to work in. Treat path-based relevance as a discovery signal, not proof of ownership.",
             verification_method="Confirm the proposed role surface by reading source and available ownership/history evidence; record unsupported responsibility as unknown.",
+        )
+
+    def _ownership_candidate(
+        self,
+        role: str,
+        company_id: str,
+        ownership: List[Dict[str, Any]],
+        surfaces: List[ImplementationSurface],
+        role_surface: Optional[RampCandidate],
+    ) -> Optional[RampCandidate]:
+        """Create a maintainer-discovery outcome from active-snapshot contributor signals."""
+        by_path = {surface.path: surface for surface in surfaces}
+        role_paths = set(role_surface.implementation_refs) if role_surface else set()
+        relevant = [
+            item for item in ownership
+            if item.get("file_path") in by_path
+            and item.get("ref")
+            and (not role_paths or item.get("file_path") in role_paths)
+            and _safe_confidence(item.get("confidence")) >= 0.5
+        ]
+        if not relevant:
+            return None
+        relevant.sort(key=lambda item: (str(item.get("file_path")), str(item.get("person_name"))))
+        refs = sorted({str(item["file_path"]) for item in relevant})
+        evidence_refs = sorted({str(item["ref"]) for item in relevant})
+        contributors = [
+            {
+                "person_name": str(item["person_name"]),
+                "file_path": str(item["file_path"]),
+                "confidence": _safe_confidence(item.get("confidence")),
+            }
+            for item in relevant
+        ]
+        return RampCandidate(
+            candidate_id=f"change-model:contributors:{company_id}:{role}",
+            candidate_type="change-practice",
+            stage="change_model",
+            objective=(
+                "Learn how contribution is distributed across the role-relevant code, "
+                "and validate who currently maintains the important boundaries."
+            ),
+            implementation_refs=refs[:8],
+            evidence_refs=evidence_refs,
+            prerequisites=[role_surface.candidate_id] if role_surface else [],
+            role_relevance=0.9 if role_surface else 0.65,
+            prerequisite_value=0.9,
+            evidence_strength=0.85,
+            workflow_value=0.65,
+            actionability=0.9,
+            verification_strength=0.9,
+            help_available=0.25,
+            risk="low",
+            company_scoped=True,
+            concrete_action=(
+                "Review the indexed contributor signals beside the referenced files and recent Git history. "
+                "Treat each person as a historical contributor, not an assigned owner. Ask the team or "
+                "maintainer to confirm the current owner and the expected review path for this area."
+            ),
+            verification_method=(
+                "Produce a short map from each referenced boundary to its latest indexed contributor, "
+                "then record which current maintainer/reviewer confirmed the ownership and review path. "
+                "If nobody confirms it, leave current ownership unknown."
+            ),
+            metadata={
+                "contributors": contributors,
+                "selection_reason": (
+                    "Uses active-repository-snapshot OWNS edges as historical contributor signals; "
+                    "does not claim current ownership."
+                ),
+            },
         )
 
     def _contribution_candidates(
@@ -394,6 +492,21 @@ class RampPlanner:
                     "repository_full_name": issue.get("repository_full_name"),
                     "repository_default_branch": issue.get("default_branch"),
                     "acceptance_checks": issue.get("acceptance_checks", []),
+                })
+                continue
+            if item and item.kind == "ownership_signal":
+                signal = item.metadata
+                evidence.append({
+                    "kind": "direct",
+                    "source": "code_ownership",
+                    "label": f"Latest indexed contributor: {signal.get('person_name')}",
+                    "detail": (
+                        f"Historical contribution signal for {signal.get('file_path')}. "
+                        "This does not establish current ownership or maintainer availability."
+                    ),
+                    "record_id": str(signal.get("edge_id") or ""),
+                    "file_path": signal.get("file_path"),
+                    "contributor_name": signal.get("person_name"),
                 })
                 continue
             if item and item.kind == "implementation_relation":
@@ -522,6 +635,8 @@ class RampPlanner:
             workflow_name = str(candidate.metadata.get("workflow_name") or "").strip()
             if workflow_name:
                 return f"Trace the observed {workflow_name}"
+        if candidate.candidate_type == "change-practice":
+            return "Find maintainers for your role's code"
         return {
             "orientation": "Map the engineering system",
             "role-surface": "Find your role's implementation surface",
