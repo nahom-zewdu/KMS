@@ -762,6 +762,7 @@ def test_ownership_evidence_resolves_only_active_snapshot_person_file_edges():
     tables = {
         "repositories": Query([{
             "id": repository_id,
+            "company_id": company_id,
             "full_name": repository_name,
             "active_snapshot_id": "snapshot-current",
             "baseline_status": "ready",
