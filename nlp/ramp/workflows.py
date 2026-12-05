@@ -307,9 +307,15 @@ class WorkflowDiscoverer:
 
     @staticmethod
     def _role_tokens(role: str) -> Sequence[str]:
-        normalized = (role or "").lower()
+        normalized = (role or "").lower().replace("_", "-")
+        frontend = ("frontend", "components", "app", "ui")
+        backend = ("api", "handler", "service", "repository", "worker", "ingest", "engine")
+        if "fullstack" in normalized or "full-stack" in normalized:
+            return frontend + backend
         if "frontend" in normalized:
-            return ("frontend", "components", "app", "ui")
-        if "data" in normalized:
-            return ("data", "pipeline", "worker", "nlp", "analytics")
-        return ("api", "handler", "service", "repository", "worker", "ingest", "engine")
+            return frontend
+        if any(token in normalized for token in ("data", "machine-learning", "ml-engineer", "ai-engineer")):
+            return ("data", "pipeline", "worker", "nlp", "analytics", "model", "inference", "training")
+        if "backend" in normalized:
+            return backend
+        return ()
