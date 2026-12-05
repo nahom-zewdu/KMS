@@ -232,6 +232,9 @@ def test_planner_does_not_fabricate_workflow_without_relationship_evidence():
     assert all(step["machine"]["candidate_type"] != "module" for step in plan["steps"])
     assert all(step["evidence"] for step in plan["steps"])
     assert all(step["machine"]["eligible"] for step in plan["steps"])
+    transition = plan["steps"][0]["learning"]["next_transition"]
+    assert transition["relationship"] == "unlocks"
+    assert "system map" in transition["reason"].lower()
     planner.store.save_plan.assert_called_once()
 
 
@@ -1387,3 +1390,11 @@ def test_generic_role_workflow_rationale_does_not_require_role_surface():
     assert "qualified behavioral relationship evidence" in (
         workflow["learning"]["why_now"].lower()
     )
+    orientation = next(
+        step for step in plan["steps"]
+        if step["machine"]["candidate_type"] == "orientation"
+    )
+    transition = orientation["learning"]["next_transition"]
+    assert transition["title"] == workflow["title"]
+    assert transition["relationship"] == "evidence_based_sequence"
+    assert "not a demonstrated capability dependency" in transition["reason"]
