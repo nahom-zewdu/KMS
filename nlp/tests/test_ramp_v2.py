@@ -668,3 +668,73 @@ def test_workflow_step_title_uses_observed_workflow_label():
 
     assert candidate.metadata["workflow_name"] == workflow.name
     assert planner._title(candidate) == "Trace the observed api implementation flow"
+
+def test_ownership_signals_generate_maintainer_discovery_without_claiming_owners():
+    planner = planner_with_evidence([
+        surface("api/server.go", importance=0.9),
+        surface("api/handler.go", importance=0.8),
+    ])
+    planner.evidence.ownership = Mock(return_value=[
+        {
+            "ref": "ownership:edge-1",
+            "edge_id": "edge-1",
+            "person_name": "alice",
+            "file_path": "api/server.go",
+            "repository_id": "repo-1",
+            "snapshot_id": "snapshot-1",
+            "confidence": 0.8,
+        },
+        {
+            "ref": "ownership:edge-2",
+            "edge_id": "edge-2",
+            "person_name": "bob",
+            "file_path": "api/handler.go",
+            "repository_id": "repo-1",
+            "snapshot_id": "snapshot-1",
+            "confidence": 0.8,
+        },
+    ])
+    planner.store.save_plan = Mock()
+
+    plan = planner.generate("backend-engineer", "company-1")
+    change_step = next(
+        step for step in plan["steps"]
+        if step["machine"]["candidate_type"] == "change-practice"
+    )
+
+    assert change_step["title"] == "Find maintainers for your role's code"
+    assert change_step["machine"]["stage"] == "change_model"
+    assert change_step["owners"] == []
+    assert {item["contributor_name"] for item in change_step["evidence"]} == {"alice", "bob"}
+    assert all(
+        "does not establish current ownership" in item["detail"]
+        for item in change_step["evidence"]
+    )
+    assert change_step["do"]
+    assert change_step["done_when"]
+
+
+def test_ownership_candidate_rejects_missing_or_invalid_confidence():
+    planner = RampPlanner(Mock())
+    candidates = planner._ownership_candidate(
+        "backend-engineer",
+        "company-1",
+        [
+            {
+                "ref": "ownership:bad",
+                "person_name": "alice",
+                "file_path": "api/server.go",
+                "confidence": "not-a-number",
+            },
+            {
+                "ref": "ownership:missing",
+                "person_name": "bob",
+                "file_path": "api/handler.go",
+                "confidence": None,
+            },
+        ],
+        [surface("api/server.go"), surface("api/handler.go")],
+        None,
+    )
+
+    assert candidates is None
