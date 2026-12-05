@@ -29,6 +29,21 @@ Every generated step must make the following information understandable without 
 
 The generator may combine fields in the UI, but it must preserve their semantics in the persisted step contract.
 
+The current serialized representation preserves these semantics as follows:
+
+| Contract meaning | Serialized representation |
+|---|---|
+| Outcome | `learning.outcome` (also mirrored in legacy `why` / `understand` fields) |
+| Why now | `learning.why_now` |
+| Context | `learning.context` |
+| Evidence | `evidence[]` with source, record identity, detail, and repository/file references where available |
+| Action | `do` |
+| Verification | `done_when` |
+| Help | `learning.help`, including an explicit unknown state when no current maintainer is confirmed |
+| Next transition | `learning.next_transition`, pointing to the next selected outcome or explicitly ending the evidence-backed plan |
+
+The `learning` object is additive to the existing step representation so older clients can continue to consume the legacy fields. It must not convert missing evidence into inferred facts.
+
 ## 3. Required progression
 
 The planner should select only stages that materially help this engineer:
