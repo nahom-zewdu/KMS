@@ -872,7 +872,6 @@ def test_generate_emits_source_grounded_route_learning_in_the_persisted_plan():
     planner.evidence.ownership = Mock(return_value=[])
     planner.evidence.github_history = Mock(return_value=[])
     planner.evidence.contribution_issues = Mock(return_value=[])
-    planner.evidence.evidence_for_surface = Mock(return_value=[])
     planner.evidence.implementation_relationships = Mock(return_value=[observed])
     planner.store.save_plan = Mock()
 
