@@ -47,6 +47,25 @@ class RampPlanner:
             raise ValueError("A real company_id is required for Ramp generation")
         role_key = self._normalize_role(role)
         surfaces = self.evidence.implementation_surfaces(company_id)
+        indexed_surface_count = len(surfaces)
+        path_counts: Dict[str, int] = {}
+        for surface in surfaces:
+            path_counts[surface.path] = path_counts.get(surface.path, 0) + 1
+        ambiguous_paths = {
+            path for path, count in path_counts.items() if count > 1
+        }
+        if ambiguous_paths:
+            logger.warning(
+                "Ambiguous repository-relative paths excluded from Ramp generation",
+                extra={"ramp_ambiguous_surface_path_count": len(ambiguous_paths)},
+            )
+            # Candidate/evidence serialization currently addresses files by path.
+            # Until references are repository-qualified end to end, exclude paths
+            # shared by multiple repositories rather than attribute evidence to
+            # whichever repository happened to be processed last.
+            surfaces = [
+                surface for surface in surfaces if surface.path not in ambiguous_paths
+            ]
         modules = self._optional_evidence(
             "module_records", lambda: self.evidence.module_records(company_id)
         )
@@ -153,7 +172,8 @@ class RampPlanner:
                 "version": 2,
                 "generated_at": datetime.now(timezone.utc).isoformat(),
                 "evidence": {
-                    "implementation_surfaces": len(surfaces),
+                    "implementation_surfaces": indexed_surface_count,
+                    "ambiguous_surface_paths_excluded": len(ambiguous_paths),
                     "modules": len(modules),
                     "ownership_signals": len(ownership),
                     "github_history_records": len(history),
