@@ -1568,3 +1568,51 @@ def test_serialized_workflow_context_discloses_relationship_confidence(strength,
     assert f"relationship evidence confidence: {expected_label}" in context
     assert "not runtime execution" in context
     assert "verify each boundary in current source" in context
+
+
+
+@pytest.mark.parametrize(
+    ("provenance_change", "reason"),
+    [
+        ({"source_file": "api/unrelated.go"}, "source endpoint mismatch"),
+        ({"source_revision": "not-a-commit-sha"}, "malformed revision"),
+    ],
+)
+def test_workflow_discovery_rejects_mismatched_or_unpinned_provenance(
+    provenance_change, reason
+):
+    discoverer = WorkflowDiscoverer()
+    surfaces = [surface("api/entry.go"), surface("api/service.go")]
+    observed = relation("api/entry.go", "api/service.go")
+    observed = Evidence(
+        **{
+            **observed.__dict__,
+            "metadata": {
+                **observed.metadata,
+                "provenance": {
+                    **observed.metadata["provenance"],
+                    **provenance_change,
+                },
+            },
+        }
+    )
+
+    assert discoverer.discover(surfaces, [observed], "software-engineer") == [], reason
+
+
+def test_orientation_score_reflects_structural_evidence_not_behavior_or_help():
+    planner = planner_with_evidence([surface("api/server.go", author="alice")])
+
+    candidate = planner._orientation_candidate(
+        "company-1",
+        "backend-engineer",
+        [surface("api/server.go", author="alice")],
+        [],
+        [],
+    )
+
+    assert candidate is not None
+    assert candidate.evidence_strength == 0.55
+    assert candidate.help_available == 0.0
+    assert candidate.score_breakdown["evidence_strength"] == 11.0
+    assert candidate.score_breakdown["help_available"] == 0.0
