@@ -34,6 +34,10 @@ class Query:
     def order(self, *_args, **_kwargs):
         return self
 
+    def range(self, start, end):
+        self.range_bounds = (start, end)
+        return self
+
     def execute(self):
         data = self.data
         for operation, field, expected in self.filters:
@@ -41,6 +45,9 @@ class Query:
                 data = [row for row in data if row.get(field) == expected]
             else:
                 data = [row for row in data if row.get(field) in expected]
+        if hasattr(self, "range_bounds"):
+            start, end = self.range_bounds
+            data = data[start:end + 1]
         return type("Response", (), {"data": data})()
 
 
@@ -805,3 +812,112 @@ def test_ownership_evidence_resolves_only_active_snapshot_person_file_edges():
         "source_id": "person-alice",
         "target_id": file_entity_id,
     }]
+
+def test_github_history_uses_company_scoped_push_commits_and_active_file_paths():
+    from ramp.evidence import RampEvidenceStore
+
+    company_id = "company-1"
+    tables = {
+        "repositories": Query([{
+            "id": "repo-1",
+            "company_id": company_id,
+            "full_name": "acme/service",
+            "active_snapshot_id": "snapshot-current",
+            "baseline_status": "ready",
+            "default_branch": "main",
+        }]),
+        "codebase_files": Query([
+            {"file_path": "api/server.go", "snapshot_id": "snapshot-current"},
+            {"file_path": "api/handler.go", "snapshot_id": "snapshot-current"},
+            {"file_path": "deleted/old.go", "snapshot_id": "snapshot-old"},
+        ]),
+        "events": Query([{
+            "delivery_id": "delivery-1",
+            "company_id": company_id,
+            "event_type": "push",
+            "created_at": "2026-12-01T10:00:00Z",
+            "payload": {
+                "repo": "acme/service",
+                "commits": [
+                    {
+                        "id": "a" * 40,
+                        "message": "Add request validation",
+                        "timestamp": "2026-12-01T09:00:00Z",
+                        "author": {"name": "Alice"},
+                        "modified": ["api/server.go"],
+                        "added": [],
+                        "removed": [],
+                    },
+                    {
+                        "id": "b" * 40,
+                        "message": "Refactor handler response",
+                        "timestamp": "2026-11-30T09:00:00Z",
+                        "author": {"username": "bob"},
+                        "modified": ["api/handler.go", "deleted/old.go"],
+                        "added": [],
+                        "removed": [],
+                    },
+                    {
+                        "id": "c" * 40,
+                        "message": "Change deleted path",
+                        "timestamp": "2026-11-29T09:00:00Z",
+                        "author": {"name": "Carol"},
+                        "modified": ["deleted/old.go"],
+                        "added": [],
+                        "removed": [],
+                    },
+                ],
+            },
+        }]),
+    }
+    database = Mock()
+    database.table.side_effect = lambda name: tables[name]
+
+    history = RampEvidenceStore(database).github_history(company_id)
+
+    assert [item["commit_sha"] for item in history] == ["a" * 40, "b" * 40]
+    assert history[0]["file_paths"] == ["api/server.go"]
+    assert history[1]["file_paths"] == ["api/handler.go"]
+    assert all(item["repository_id"] == "repo-1" for item in history)
+
+
+def test_recent_role_surface_commits_generate_change_history_learning_step():
+    planner = planner_with_evidence([
+        surface("api/server.go", importance=0.9),
+        surface("api/handler.go", importance=0.8),
+    ])
+    planner.evidence.github_history = Mock(return_value=[
+        {
+            "ref": "github-commit:delivery-1:" + "a" * 40,
+            "repository_id": "repo-1",
+            "repository_full_name": "acme/service",
+            "commit_sha": "a" * 40,
+            "message": "Add request validation",
+            "author_name": "alice",
+            "created_at": "2026-12-01T09:00:00Z",
+            "file_paths": ["api/server.go"],
+        },
+        {
+            "ref": "github-commit:delivery-2:" + "b" * 40,
+            "repository_id": "repo-1",
+            "repository_full_name": "acme/service",
+            "commit_sha": "b" * 40,
+            "message": "Refactor handler response",
+            "author_name": "bob",
+            "created_at": "2026-11-30T09:00:00Z",
+            "file_paths": ["api/handler.go"],
+        },
+    ])
+    planner.store.save_plan = Mock()
+
+    plan = planner.generate("backend-engineer", "company-1")
+    step = next(
+        item for item in plan["steps"]
+        if item["machine"]["candidate_type"] == "change-history"
+    )
+
+    assert step["title"] == "Study recent changes in your role's code"
+    assert len(step["machine"]["commit_examples"]) == 2
+    assert {item["record_id"] for item in step["evidence"]} == {"a" * 40, "b" * 40}
+    assert all(item["commit_url"].startswith("https://github.com/acme/service/commit/") for item in step["evidence"])
+    assert "test impact unknown" in step["done_when"]
