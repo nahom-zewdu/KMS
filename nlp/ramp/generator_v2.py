@@ -90,6 +90,19 @@ class RampPlanner:
             if item.get("ref") and item.get("file_path") and item.get("person_name")
         )
         evidence.extend(
+            Evidence(
+                ref=str(item["ref"]),
+                source="github_events",
+                kind="github_commit",
+                strength="direct",
+                detail=str(item["message"]),
+                repository_id=str(item["repository_id"]),
+                metadata=item,
+            )
+            for item in history
+            if item.get("ref") and item.get("repository_id") and item.get("file_paths")
+        )
+        evidence.extend(
             self._optional_evidence(
                 "implementation_relationships",
                 lambda: self.evidence.implementation_relationships(company_id),
@@ -225,8 +238,15 @@ class RampPlanner:
         if ownership_candidate:
             candidates.append(ownership_candidate)
 
+        history_candidate = self._change_history_candidate(
+            role, company_id, history, surfaces, role_surface, ownership_candidate
+        )
+        if history_candidate:
+            candidates.append(history_candidate)
+
         contribution_prerequisite = (
-            ownership_candidate.candidate_id if ownership_candidate
+            history_candidate.candidate_id if history_candidate
+            else ownership_candidate.candidate_id if ownership_candidate
             else role_surface.candidate_id if role_surface
             else orientation.candidate_id if orientation
             else ""
@@ -311,6 +331,99 @@ class RampPlanner:
             company_scoped=True,
             concrete_action="Inspect the indexed role-relevant files and modules, group them by implementation boundary, and identify one boundary that the role is likely to work in. Treat path-based relevance as a discovery signal, not proof of ownership.",
             verification_method="Confirm the proposed role surface by reading source and available ownership/history evidence; record unsupported responsibility as unknown.",
+        )
+
+    def _change_history_candidate(
+        self,
+        role: str,
+        company_id: str,
+        history: List[Dict[str, Any]],
+        surfaces: List[ImplementationSurface],
+        role_surface: Optional[RampCandidate],
+        ownership_candidate: Optional[RampCandidate],
+    ) -> Optional[RampCandidate]:
+        """Create a change-practice outcome from recent commits touching the role surface."""
+        if not role_surface:
+            return None
+        role_paths = set(role_surface.implementation_refs)
+        relevant = [
+            item for item in history
+            if item.get("ref")
+            and item.get("commit_sha")
+            and role_paths.intersection(
+                path for path in item.get("file_paths", []) if isinstance(path, str)
+            )
+        ]
+        # One commit is an example, not a reliable pattern. Require at least two
+        # distinct commits before presenting a change-practice learning outcome.
+        unique = {str(item["commit_sha"]): item for item in relevant}
+        if len(unique) < 2:
+            return None
+        examples = sorted(
+            unique.values(),
+            key=lambda item: (str(item.get("created_at") or ""), str(item["commit_sha"])),
+            reverse=True,
+        )[:5]
+        refs = sorted({
+            path for item in examples
+            for path in item.get("file_paths", [])
+            if isinstance(path, str) and path in role_paths
+        })
+        evidence_refs = sorted({str(item["ref"]) for item in examples})
+        if not refs:
+            return None
+        return RampCandidate(
+            candidate_id=f"change-model:history:{company_id}:{role}",
+            candidate_type="change-history",
+            stage="change_model",
+            objective=(
+                "Understand how recent changes have modified the implementation surfaces "
+                "most relevant to your role."
+            ),
+            implementation_refs=refs[:8],
+            evidence_refs=evidence_refs,
+            prerequisites=[
+                ownership_candidate.candidate_id if ownership_candidate
+                else role_surface.candidate_id
+            ],
+            role_relevance=0.95,
+            prerequisite_value=0.9,
+            evidence_strength=0.9,
+            workflow_value=0.8,
+            actionability=0.9,
+            verification_strength=0.85,
+            help_available=0.3,
+            risk="low",
+            company_scoped=True,
+            concrete_action=(
+                "Open at least two referenced commits and inspect their actual diffs. "
+                "Trace the changed code in the current source, identify any tests or verification "
+                "changes visible in those diffs, and note when the event evidence does not expose "
+                "enough detail to determine test impact."
+            ),
+            verification_method=(
+                "Explain the intent of two changes, map each change to the current implementation "
+                "surface, and identify the verification evidence visible in each diff. Mark test "
+                "impact unknown when the commit diff does not establish it."
+            ),
+            history_strength=0.8,
+            metadata={
+                "commit_examples": [
+                    {
+                        "sha": item["commit_sha"],
+                        "message": item["message"],
+                        "author_name": item.get("author_name"),
+                        "created_at": item.get("created_at"),
+                        "file_paths": item.get("file_paths", []),
+                    }
+                    for item in examples
+                ],
+                "selection_reason": (
+                    "At least two tenant-scoped GitHub push commits touch the active indexed "
+                    "role surface; commit messages and paths are used as navigation evidence, "
+                    "not as proof of runtime behavior or test coverage."
+                ),
+            },
         )
 
     def _ownership_candidate(
@@ -502,6 +615,27 @@ class RampPlanner:
                     "acceptance_checks": issue.get("acceptance_checks", []),
                 })
                 continue
+            if item and item.kind == "github_commit":
+                commit = item.metadata
+                repository = str(commit.get("repository_full_name") or "")
+                sha = str(commit.get("commit_sha") or "")
+                evidence.append({
+                    "kind": "direct",
+                    "source": "github_commit",
+                    "label": str(commit.get("message") or "GitHub commit"),
+                    "detail": (
+                        "Tenant-scoped push event linked to files in the active indexed snapshot. "
+                        "Inspect the commit diff before drawing conclusions about behavior or tests."
+                    ),
+                    "record_id": sha,
+                    "file_path": ", ".join(commit.get("file_paths", [])),
+                    "contributor_name": commit.get("author_name"),
+                    "commit_url": (
+                        f"https://github.com/{repository}/commit/{sha}"
+                        if repository and sha else None
+                    ),
+                })
+                continue
             if item and item.kind == "ownership_signal":
                 signal = item.metadata
                 evidence.append({
@@ -627,6 +761,7 @@ class RampPlanner:
                 "selection_reason": candidate.metadata.get("selection_reason", "Selected from the evidence-backed Ramp candidate graph."),
                 "evidence_refs": candidate.evidence_refs,
                 "contribution_issue": candidate.metadata.get("issue") if candidate.contribution_candidate else None,
+                "commit_examples": candidate.metadata.get("commit_examples", []),
             },
             "overrides": {"title": False, "why": False, "owners": False, "risk_tier": False, "order": False},
         }
@@ -645,6 +780,8 @@ class RampPlanner:
                 return f"Trace the observed {workflow_name}"
         if candidate.candidate_type == "change-practice":
             return "Find maintainers for your role's code"
+        if candidate.candidate_type == "change-history":
+            return "Study recent changes in your role's code"
         return {
             "orientation": "Map the engineering system",
             "role-surface": "Find your role's implementation surface",
