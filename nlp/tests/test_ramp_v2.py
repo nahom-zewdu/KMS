@@ -113,7 +113,7 @@ def test_workflow_is_derived_from_connected_implementation_evidence():
     assert workflow.confidence == "derived"
     assert all(signal["kind"] == "derived" for signal in workflow.signals)
     assert "api/github/webhook.go" in workflow.implementation_refs
-    assert workflow.name.endswith("implementation flow")
+    assert workflow.name == "call path"
     assert workflow.implementation_refs == [
             "api/github/webhook.go",
             "api/github/service.go",
