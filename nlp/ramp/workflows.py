@@ -160,7 +160,7 @@ class WorkflowDiscoverer:
         )
         relation_count = len(path_relations)
         confidence = "direct" if relation_strength >= 1.0 else "derived" if relation_strength >= 0.8 else "inferred"
-        label = self._label(path_surfaces)
+        label = self._label(path_surfaces, path_relations)
         candidate_id = self._candidate_id(path_surfaces, path_relations)
         return WorkflowCandidate(
             candidate_id=f"workflow:{candidate_id}",
@@ -267,8 +267,26 @@ class WorkflowDiscoverer:
         return any(cls._is_qualified_behavioral_relation(item) for item in relations)
 
     @staticmethod
-    def _label(surfaces: Sequence[ImplementationSurface]) -> str:
-        """Create a neutral label without pretending to know the business feature."""
+    def _label(
+        surfaces: Sequence[ImplementationSurface],
+        relations: Sequence[Evidence],
+    ) -> str:
+        """Name only the implementation boundary explicitly represented by evidence."""
+        relation_types = {
+            str(item.metadata.get("relation_type") or "").upper()
+            for item in relations
+        }
+        if "ROUTE_HANDLER_OPERATION" in relation_types:
+            return "route-to-handler operation path"
+        if "HANDLER_INVOKES" in relation_types:
+            return "handler-to-operation path"
+        if "ROUTE_HANDLES" in relation_types:
+            return "route-to-handler path"
+        if "INVOKES" in relation_types:
+            return "observed invocation path"
+        if "CALLS" in relation_types:
+            return "observed call path"
+
         modules = [surface.module_path for surface in surfaces if surface.module_path]
         if modules:
             common = modules[0].split("/")[0]
