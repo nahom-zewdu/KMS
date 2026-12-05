@@ -565,6 +565,12 @@ def test_generated_plan_includes_issue_backed_contribution_after_orientation():
     types = [step["machine"]["candidate_type"] for step in plan["steps"]]
     assert types[:2] == ["orientation", "role-surface"]
     assert "contribution-lead" in types
+    assert all(step["learning"]["outcome"] for step in plan["steps"])
+    assert all(step["learning"]["why_now"] for step in plan["steps"])
+    assert all(step["learning"]["context"] for step in plan["steps"])
+    assert all(step["learning"]["help"]["status"] == "unknown" for step in plan["steps"])
+    assert plan["steps"][0]["learning"]["next_transition"]["title"] == plan["steps"][1]["title"]
+    assert plan["steps"][-1]["learning"]["next_transition"]["kind"] == "plan_end"
     contribution = next(
         step for step in plan["steps"]
         if step["machine"]["candidate_type"] == "contribution-lead"
