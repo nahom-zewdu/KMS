@@ -150,7 +150,9 @@ class WorkflowDiscoverer:
     ) -> WorkflowCandidate:
         """Build a candidate whose evidence is exactly the selected path."""
         path_surfaces = [by_path[item] for item in path]
-        relation_strength = max(
+        # A path is only as strong as its weakest required relationship.
+        # A direct edge must not upgrade a path containing derived evidence.
+        relation_strength = min(
             (self._RELATION_STRENGTH.get(item.strength, 0.0) for item in path_relations),
             default=0.0,
         )
