@@ -141,7 +141,7 @@ def test_workflow_confidence_uses_weakest_relationship_in_path():
         "api/store.go",
     ]
     assert workflows[0].confidence == "derived"
-    assert workflows[0].verification_strength == 0.83
+    assert workflows[0].verification_strength == pytest.approx(0.83)
 
 
 def test_weak_relationships_do_not_create_workflow_candidates():
@@ -1287,8 +1287,8 @@ def test_generation_excludes_paths_ambiguous_across_repositories():
 
     plan = planner.generate("backend-engineer", "company-1")
 
-    assert plan["meta"]["implementation_surfaces"] == 3
-    assert plan["meta"]["ambiguous_surface_paths_excluded"] == 1
+    assert plan["meta"]["evidence"]["implementation_surfaces"] == 3
+    assert plan["meta"]["evidence"]["ambiguous_surface_paths_excluded"] == 1
     assert all(
         file["path"] != "api/server.go"
         for step in plan["steps"]
