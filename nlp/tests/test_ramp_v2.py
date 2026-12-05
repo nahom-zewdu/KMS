@@ -456,6 +456,12 @@ def test_serialization_preserves_repository_and_relationship_source_paths():
     assert relation_evidence["related_file_path"] == target.path
     assert relation_evidence["repository_full_name"] == "acme/service"
     assert all(not item["record_id"].startswith("edge:") for item in step["evidence"])
+    assert step["learning"]["outcome"] == candidate.objective
+    assert step["learning"]["why_now"]
+    assert "behavioral relationship" in step["learning"]["context"]
+    assert step["learning"]["help"]["status"] == "unknown"
+    assert step["learning"]["next_transition"] is None
+
 
 def test_contribution_candidate_requires_bounded_issue_evidence_and_passes_hard_gates():
     planner = RampPlanner(Mock())
