@@ -436,3 +436,68 @@ def test_require_company_membership_requires_admin_for_admin_routes(monkeypatch)
     with pytest.raises(HTTPException) as exc:
         api.require_company_membership("user-1", "company-123", require_role="admin")
     assert exc.value.status_code == 403
+
+def test_ramp_generation_rejects_member_role(monkeypatch):
+    configure_user_jwks(monkeypatch)
+    monkeypatch.setattr(
+        api,
+        "supabase",
+        FakeSupabase([{"company_id": "company-a", "user_id": "user-123", "role": "member"}]),
+    )
+    calls = []
+
+    class FakeRampPlanner:
+        def generate(self, **kwargs):
+            calls.append(kwargs)
+            return {"company_id": kwargs["company_id"]}
+
+    monkeypatch.setattr(api, "ramp_generator", FakeRampPlanner())
+    response = TestClient(api.app).post(
+        "/ramp-plans/generate",
+        json={"company_id": "company-a", "role": "backend-engineer"},
+        headers={"Authorization": f"Bearer {make_user_token()}"},
+    )
+
+    assert response.status_code == 403
+    assert calls == []
+
+
+@pytest.mark.parametrize("membership_role", ["manager", "admin"])
+def test_ramp_generation_allows_manager_and_admin(monkeypatch, membership_role):
+    configure_user_jwks(monkeypatch)
+    monkeypatch.setattr(
+        api,
+        "supabase",
+        FakeSupabase([{"company_id": "company-a", "user_id": "user-123", "role": membership_role}]),
+    )
+    generated = {}
+
+    class FakeRampPlanner:
+        def generate(self, *, role, company_id, employee_name, polish_why):
+            generated.update(
+                role=role,
+                company_id=company_id,
+                employee_name=employee_name,
+                polish_why=polish_why,
+            )
+            return {"company_id": company_id, "role": role}
+
+    monkeypatch.setattr(api, "ramp_generator", FakeRampPlanner())
+    response = TestClient(api.app).post(
+        "/ramp-plans/generate",
+        json={
+            "company_id": "company-a",
+            "role": "backend-engineer",
+            "employee_name": "New Engineer",
+        },
+        headers={"Authorization": f"Bearer {make_user_token()}"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["success"] is True
+    assert generated == {
+        "role": "backend-engineer",
+        "company_id": "company-a",
+        "employee_name": "New Engineer",
+        "polish_why": True,
+    }
