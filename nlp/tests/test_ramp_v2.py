@@ -922,3 +922,47 @@ def test_recent_role_surface_commits_generate_change_history_learning_step():
     assert {item["record_id"] for item in step["evidence"]} == {"a" * 40, "b" * 40}
     assert all(item["commit_url"].startswith("https://github.com/acme/service/commit/") for item in step["evidence"])
     assert "test impact unknown" in step["done_when"]
+
+def test_candidate_selection_caps_plan_and_drops_near_duplicate_workflows():
+    engine = RampCandidateEngine()
+
+    def candidate(candidate_id, candidate_type, stage, paths, relevance):
+        return RampCandidate(
+            candidate_id=candidate_id,
+            candidate_type=candidate_type,
+            stage=stage,
+            objective="Understand an evidence-backed engineering outcome.",
+            implementation_refs=paths,
+            evidence_refs=[f"evidence:{path}" for path in paths],
+            prerequisites=[],
+            role_relevance=relevance,
+            prerequisite_value=0.8,
+            evidence_strength=0.9,
+            workflow_value=0.8,
+            actionability=0.9,
+            verification_strength=0.9,
+            help_available=0.5,
+            risk="low",
+            company_scoped=True,
+            concrete_action="Inspect the referenced implementation and trace the bounded outcome.",
+            verification_method="Explain the observed outcome and identify the evidence boundary.",
+        )
+
+    candidates = [
+        candidate("workflow-a", "workflow-learning", "workflow", ["api/a.go", "api/b.go"], 1.0),
+        candidate("workflow-a-prefix", "workflow-learning", "workflow", ["api/a.go", "api/b.go", "api/c.go"], 0.95),
+        candidate("workflow-b", "workflow-learning", "workflow", ["worker/a.go", "worker/b.go"], 0.9),
+        candidate("workflow-c", "workflow-learning", "workflow", ["store/a.go", "store/b.go"], 0.85),
+        candidate("workflow-d", "workflow-learning", "workflow", ["queue/a.go", "queue/b.go"], 0.8),
+        candidate("orientation", "orientation", "orient", ["README.md"], 0.1),
+    ]
+
+    selected = engine.select(candidates)
+
+    assert selected[0].candidate_id == "orientation"
+    selected_workflows = [
+        item.candidate_id for item in selected
+        if item.candidate_type == "workflow-learning"
+    ]
+    assert selected_workflows == ["workflow-a", "workflow-b", "workflow-c"]
+    assert len(selected) <= engine.MAX_PLAN_STEPS
