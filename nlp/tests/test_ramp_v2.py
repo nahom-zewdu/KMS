@@ -635,3 +635,36 @@ def test_implementation_relationships_resolves_active_snapshot_before_inventory_
     assert evidence[0].metadata["target_ref"] == "internal/service.go"
     assert evidence[0].repository_id == "repo-1"
 
+@pytest.mark.parametrize(
+    ("role", "expected", "forbidden"),
+    [
+        ("backend-engineer", {"api", "handler", "service"}, {"components", "ui"}),
+        ("frontend-engineer", {"frontend", "components", "ui"}, {"api", "handler"}),
+        ("fullstack-engineer", {"frontend", "components", "api", "handler"}, set()),
+        ("full-stack-engineer", {"frontend", "components", "api", "handler"}, set()),
+        ("data-ml-engineer", {"data", "pipeline", "model", "inference"}, {"components"}),
+        ("software-engineer", set(), {"api", "handler", "service"}),
+    ],
+)
+def test_role_discovery_tokens_do_not_default_generic_roles_to_backend(role, expected, forbidden):
+    planner_tokens = set(RampPlanner._role_tokens(role))
+    workflow_tokens = set(WorkflowDiscoverer._role_tokens(role))
+
+    assert expected <= planner_tokens
+    assert expected <= workflow_tokens
+    assert not (forbidden & planner_tokens)
+    assert not (forbidden & workflow_tokens)
+
+
+def test_workflow_step_title_uses_observed_workflow_label():
+    planner = RampPlanner(Mock())
+    workflow = planner.workflows.discover(
+        [surface("api/github/webhook.go"), surface("api/github/service.go")],
+        [relation("api/github/webhook.go", "api/github/service.go")],
+        "backend-engineer",
+    )[0]
+
+    candidate = planner.engine.from_workflow(workflow)
+
+    assert candidate.metadata["workflow_name"] == workflow.name
+    assert planner._title(candidate) == "Trace the observed api implementation flow"
