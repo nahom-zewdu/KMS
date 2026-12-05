@@ -88,7 +88,11 @@ class RampCandidateEngine:
             concrete_action=workflow.action,
             verification_method=workflow.verification,
             contribution_candidate=workflow.contribution_candidate,
-            metadata={"signals": workflow.signals, "selection_reason": workflow.selection_reason},
+            metadata={
+                "signals": workflow.signals,
+                "selection_reason": workflow.selection_reason,
+                "workflow_name": workflow.name,
+            },
         )
         return candidate
 
