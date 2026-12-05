@@ -69,6 +69,7 @@ At minimum, backend, frontend, full-stack, data/ML, and generic software-enginee
 ## 6. Sequencing rules
 
 - Select a small, non-redundant sequence; do not take the top N candidates or maximize coverage.
+- The current deterministic selector caps a plan at eight steps, with at most three workflow paths, two change-practice steps, and one each for orientation, role surface, and contribution. Treat these as conservative output bounds, not targets.
 - Respect explicit prerequisites. A later step must not appear before the capabilities it depends on unless the prerequisite is already supported by evidence.
 - Prefer a connected progression over several unrelated paths with similar scores.
 - Explain why a step follows the previous one.
