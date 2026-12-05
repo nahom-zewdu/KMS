@@ -1,5 +1,5 @@
-from unittest.mock import Mock
 import uuid
+from unittest.mock import Mock
 
 import pytest
 
