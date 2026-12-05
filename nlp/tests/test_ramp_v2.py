@@ -463,6 +463,43 @@ def test_cycles_hubs_and_isolated_files_remain_bounded():
     assert len(workflows) <= discoverer._MAX_CANDIDATES_PER_COMPONENT * 2
 
 
+def test_dense_cyclic_graph_path_exploration_is_bounded_and_deterministic():
+    discoverer = WorkflowDiscoverer()
+    surfaces = [
+        surface(f"pkg/node_{index}.go", importance=1.0 - index * 0.01)
+        for index in range(7)
+    ]
+    evidence = [
+        relation(source.path, target.path)
+        for source in surfaces
+        for target in surfaces
+        if source.path != target.path
+    ]
+
+    first = discoverer.discover(surfaces, evidence, "backend-engineer")
+    second = discoverer.discover(list(reversed(surfaces)), list(reversed(evidence)), "backend-engineer")
+
+    assert first == second
+    assert len(first) <= discoverer._MAX_CANDIDATES_PER_COMPONENT
+    assert all(len(item.implementation_refs) <= discoverer._MAX_PATH_FILES for item in first)
+
+
+def test_workflow_help_score_does_not_treat_last_author_as_a_contact():
+    discoverer = WorkflowDiscoverer()
+    surfaces = [
+        surface("api/entry.go", author="alice"),
+        surface("api/service.go", author="bob"),
+    ]
+    workflows = discoverer.discover(
+        surfaces,
+        [relation("api/entry.go", "api/service.go")],
+        "backend-engineer",
+    )
+
+    assert workflows
+    assert workflows[0].help_available == 0.0
+
+
 def test_decomposition_abstains_when_no_meaningful_path_exists():
     discoverer = WorkflowDiscoverer()
     surfaces = [surface("pkg/a.go"), surface("pkg/b.go")]
