@@ -188,7 +188,7 @@ class WorkflowDiscoverer:
             history_strength=0.0,
             risk="review",
             objective=(
-                f"Trace the observed {label} path across the referenced implementation surfaces, "
+                f"Trace the observed {label} across the referenced implementation surfaces, "
                 "separating verified relationships from unknown control or data flow."
             ),
             action=(
