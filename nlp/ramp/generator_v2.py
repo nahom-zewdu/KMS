@@ -518,10 +518,14 @@ class RampPlanner:
             number = issue.get("number", "")
             title = str(issue.get("title") or "Review a newcomer-friendly issue")
             return f"Review issue #{number}: {title}".strip(": ")
+        if candidate.candidate_type == "workflow-learning":
+            workflow_name = str(candidate.metadata.get("workflow_name") or "").strip()
+            if workflow_name:
+                return f"Trace the observed {workflow_name}"
         return {
             "orientation": "Map the engineering system",
             "role-surface": "Find your role's implementation surface",
-            "workflow-learning": "Trace a connected implementation flow",
+            "workflow-learning": "Trace the observed implementation path",
         }.get(candidate.candidate_type, "Understand a key engineering outcome")
 
     @staticmethod
