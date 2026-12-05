@@ -375,11 +375,13 @@ class RampPlanner:
             prerequisites=[],
             role_relevance=0.75,
             prerequisite_value=1.0,
-            evidence_strength=1.0 if refs else 0.0,
+            # Indexed files establish a structural starting point, not behavior.
+            evidence_strength=0.55 if refs else 0.0,
             workflow_value=0.45,
             actionability=0.8,
             verification_strength=0.8,
-            help_available=0.5 if any(surface.last_author for surface in surfaces) else 0.0,
+            # Historical file authors are not confirmed onboarding contacts.
+            help_available=0.0,
             risk="low",
             company_scoped=True,
             concrete_action="Review the highest-ranked indexed modules and files, identify the major repository boundaries, and write a short map of what each area appears to own. Mark any responsibility not supported by evidence as unknown.",
