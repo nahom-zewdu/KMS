@@ -360,7 +360,19 @@ class WorkflowDiscoverer:
                 return False
         except (TypeError, ValueError):
             return False
-        return provenance.get("observation") in {"direct", "derived"}
+        if provenance.get("observation") not in {"direct", "derived"}:
+            return False
+        if relation_type == "ROUTE_HANDLER_OPERATION":
+            call_source = provenance.get("call_source_file")
+            call_line = provenance.get("call_line")
+            if (
+                call_source != target_ref
+                or not isinstance(call_line, int)
+                or call_line < 1
+                or provenance.get("call_observation") != "direct"
+            ):
+                return False
+        return True
 
     @classmethod
     def _behaviorally_connected(cls, relations: Sequence[Evidence]) -> bool:
