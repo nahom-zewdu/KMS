@@ -388,7 +388,10 @@ class RampEvidenceStore:
                 confidence = float(edge.get("confidence") or 0.0)
             except (TypeError, ValueError):
                 confidence = 0.0
-            strength = "direct" if confidence >= 0.8 else "derived" if confidence >= 0.6 else "inferred"
+            # This relation is composed from two direct source observations.
+            # Confidence describes extraction confidence; it must not upgrade
+            # the composed relationship itself to direct evidence.
+            strength = "derived" if confidence >= 0.6 else "inferred"
             result.append(
                 Evidence(
                     ref=f"edge:{edge.get('id')}",
