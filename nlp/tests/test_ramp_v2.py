@@ -1,4 +1,5 @@
 from unittest.mock import Mock
+import uuid
 
 import pytest
 
@@ -738,3 +739,69 @@ def test_ownership_candidate_rejects_missing_or_invalid_confidence():
     )
 
     assert candidates is None
+
+def test_ownership_evidence_resolves_only_active_snapshot_person_file_edges():
+    from ramp.evidence import RampEvidenceStore
+
+    company_id = "company-1"
+    repository_id = "repo-1"
+    repository_name = "acme/service"
+    file_path = "api/server.go"
+    file_entity_id = str(uuid.uuid5(
+        uuid.NAMESPACE_URL,
+        f"file:{company_id}:{repository_name}:{file_path}",
+    ))
+    tables = {
+        "repositories": Query([{
+            "id": repository_id,
+            "full_name": repository_name,
+            "active_snapshot_id": "snapshot-current",
+            "baseline_status": "ready",
+        }]),
+        "edges": Query([
+            {
+                "id": "edge-current",
+                "company_id": company_id,
+                "type": "OWNS",
+                "source_id": "person-alice",
+                "target_id": file_entity_id,
+                "snapshot_id": "snapshot-current",
+                "confidence": 0.8,
+            },
+            {
+                "id": "edge-stale",
+                "company_id": company_id,
+                "type": "OWNS",
+                "source_id": "person-bob",
+                "target_id": file_entity_id,
+                "snapshot_id": "snapshot-old",
+                "confidence": 0.9,
+            },
+        ]),
+        "codebase_files": Query([{
+            "repository_id": repository_id,
+            "file_path": file_path,
+            "snapshot_id": "snapshot-current",
+        }]),
+        "entities": Query([
+            {"id": "person-alice", "company_id": company_id, "type": "PERSON", "name": "alice", "metadata": {}},
+            {"id": "person-bob", "company_id": company_id, "type": "PERSON", "name": "bob", "metadata": {}},
+            {"id": file_entity_id, "company_id": company_id, "type": "FILE", "name": "server.go", "metadata": {}},
+        ]),
+    }
+    database = Mock()
+    database.table.side_effect = lambda name: tables[name]
+
+    signals = RampEvidenceStore(database).ownership(company_id)
+
+    assert signals == [{
+        "ref": "ownership:edge-current",
+        "edge_id": "edge-current",
+        "person_name": "alice",
+        "file_path": file_path,
+        "repository_id": repository_id,
+        "snapshot_id": "snapshot-current",
+        "confidence": 0.8,
+        "source_id": "person-alice",
+        "target_id": file_entity_id,
+    }]
