@@ -299,6 +299,43 @@ def existing_plan():
     }
 
 
+def test_structural_only_relationships_keep_plan_orientational_and_provisional():
+    planner = planner_with_evidence([
+        surface("api/github/webhook.go", 0.9),
+        surface("api/github/service.go", 0.8),
+    ])
+    planner.evidence.implementation_relationships = Mock(return_value=[
+        relation(
+            "api/github/webhook.go",
+            "api/github/service.go",
+            relation_type="IMPORTS",
+            strength="direct",
+        )
+    ])
+    planner.store.save_plan = Mock()
+
+    plan = planner.generate("backend-engineer", "company-1")
+
+    assert [step["machine"]["candidate_type"] for step in plan["steps"]] == [
+        "orientation",
+        "role-surface",
+    ]
+    assert all(
+        step["machine"]["candidate_type"] != "workflow-learning"
+        for step in plan["steps"]
+    )
+    role_step = plan["steps"][1]
+    assert "provisional" in role_step["learning"]["context"].lower()
+    assert "not proof of runtime responsibility" in role_step["learning"]["context"].lower()
+    assert "provisional" in role_step["machine"]["selection_reason"].lower()
+    assert all(
+        item["source"] != "edges"
+        for step in plan["steps"]
+        for item in step["evidence"]
+    )
+    planner.store.save_plan.assert_called_once_with(plan)
+
+
 def test_empty_required_evidence_aborts_and_preserves_existing_plan():
     previous = existing_plan()
     planner = planner_with_evidence([])
