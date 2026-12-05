@@ -1367,6 +1367,52 @@ def test_generation_excludes_paths_ambiguous_across_repositories():
     )
 
 
+def test_synthetic_fullstack_ramp_covers_client_and_server_surfaces():
+    planner = planner_with_evidence([
+        surface("web/src/components/checkout.tsx", 0.95),
+        surface("api/handlers/checkout.go", 0.9),
+        surface("internal/payments/service.go", 0.85),
+        surface("docs/architecture.md", 0.7),
+    ])
+    planner.store.save_plan = Mock()
+
+    plan = planner.generate("full-stack-engineer", "company-1")
+    role_step = next(
+        step for step in plan["steps"]
+        if step["machine"]["candidate_type"] == "role-surface"
+    )
+    paths = {item["path"] for item in role_step["target"]["files"]}
+
+    assert "web/src/components/checkout.tsx" in paths
+    assert "api/handlers/checkout.go" in paths
+    assert "internal/payments/service.go" in paths
+    assert "docs/architecture.md" not in paths
+    assert_whole_plan_contract(plan)
+
+
+def test_synthetic_data_ml_ramp_prioritizes_model_and_pipeline_surfaces():
+    planner = planner_with_evidence([
+        surface("ml/models/ranker.py", 0.95),
+        surface("data/pipeline/events.py", 0.9),
+        surface("api/handlers/checkout.go", 0.85),
+        surface("web/src/components/checkout.tsx", 0.8),
+    ])
+    planner.store.save_plan = Mock()
+
+    plan = planner.generate("machine-learning-engineer", "company-1")
+    role_step = next(
+        step for step in plan["steps"]
+        if step["machine"]["candidate_type"] == "role-surface"
+    )
+    paths = {item["path"] for item in role_step["target"]["files"]}
+
+    assert "ml/models/ranker.py" in paths
+    assert "data/pipeline/events.py" in paths
+    assert "api/handlers/checkout.go" not in paths
+    assert "web/src/components/checkout.tsx" not in paths
+    assert_whole_plan_contract(plan)
+
+
 def test_synthetic_generic_engineer_ramp_does_not_assume_backend_responsibility():
     planner = planner_with_evidence([
         surface("api/handlers/checkout.go", 0.95),
