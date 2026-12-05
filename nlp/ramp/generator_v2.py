@@ -147,11 +147,18 @@ class RampPlanner:
         ]
         for index, step in enumerate(steps):
             if index + 1 < len(steps):
+                current_candidate = selected[index]
+                next_candidate = selected[index + 1]
                 next_step = steps[index + 1]
+                is_prerequisite = current_candidate.candidate_id in next_candidate.prerequisites
                 step["learning"]["next_transition"] = {
                     "kind": "next_outcome",
                     "title": next_step["title"],
                     "outcome": next_step["learning"]["outcome"],
+                    "relationship": "unlocks" if is_prerequisite else "evidence_based_sequence",
+                    "reason": self._transition_reason(
+                        current_candidate, next_candidate, is_prerequisite
+                    ),
                 }
             else:
                 step["learning"]["next_transition"] = {
@@ -191,6 +198,57 @@ class RampPlanner:
         }
         self.store.save_plan(plan)
         return plan
+
+    @staticmethod
+    def _transition_reason(
+        current: RampCandidate,
+        following: RampCandidate,
+        is_prerequisite: bool,
+    ) -> str:
+        """Explain whether the current outcome is an explicit prerequisite for the next."""
+        if is_prerequisite:
+            reasons = {
+                ("orientation", "role-surface"): (
+                    "The system map provides repository and boundary context needed to investigate "
+                    "candidate role-relevant surfaces."
+                ),
+                ("role-surface", "workflow-learning"): (
+                    "Validating the candidate role surface gives a focused starting point for tracing "
+                    "the behaviorally observed implementation path."
+                ),
+                ("workflow-learning", "change-history"): (
+                    "Tracing the observed path identifies the implementation area whose recent changes "
+                    "can now be examined."
+                ),
+                ("role-surface", "change-practice"): (
+                    "Identifying candidate role-relevant files bounds the historical contributor signals "
+                    "that need current team confirmation."
+                ),
+                ("change-practice", "change-history"): (
+                    "The contributor investigation narrows which recent changes are useful to inspect."
+                ),
+                ("change-history", "contribution-lead"): (
+                    "Understanding recent changes in this area provides context for evaluating the "
+                    "bounded issue before requesting maintainer approval."
+                ),
+                ("role-surface", "contribution-lead"): (
+                    "The role-surface investigation provides an initial boundary for evaluating the "
+                    "issue; maintainer agreement is still required before editing."
+                ),
+                ("orientation", "contribution-lead"): (
+                    "The system map provides initial repository context for evaluating the issue; "
+                    "maintainer agreement is still required before editing."
+                ),
+            }
+            return reasons.get(
+                (current.candidate_type, following.candidate_type),
+                "The next outcome explicitly lists this step as a prerequisite in the selected candidate graph.",
+            )
+        return (
+            "This outcome does not declare the previous step as a prerequisite. It follows because "
+            "its own company-scoped evidence passed selection; treat the two investigations as "
+            "adjacent learning priorities, not a demonstrated capability dependency."
+        )
 
     @staticmethod
     def _optional_evidence(source: str, retrieve: Callable[[], List[Any]]) -> List[Any]:
