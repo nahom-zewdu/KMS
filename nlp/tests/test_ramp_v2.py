@@ -652,6 +652,9 @@ def test_implementation_relationships_resolves_active_snapshot_before_inventory_
     ).implementation_relationships("company-1")
 
     assert len(evidence) == 1
+    # This edge composes direct observations; confidence must not upgrade it to direct.
+    assert evidence[0].strength == "derived"
+    assert evidence[0].metadata["confidence"] == 0.8
     assert evidence[0].metadata["source_ref"] == "api/route.go"
     assert evidence[0].metadata["target_ref"] == "internal/service.go"
     assert evidence[0].repository_id == "repo-1"
