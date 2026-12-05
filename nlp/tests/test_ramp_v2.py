@@ -1616,3 +1616,39 @@ def test_orientation_score_reflects_structural_evidence_not_behavior_or_help():
     assert candidate.help_available == 0.0
     assert candidate.score_breakdown["evidence_strength"] == 11.0
     assert candidate.score_breakdown["help_available"] == 0.0
+
+
+
+@pytest.mark.parametrize(
+    ("live_status", "expected_strength", "expected_reason"),
+    [
+        ("verified", 1.0, "Live-verified as an open, unassigned"),
+        ("unverified", 0.8, "unverified tenant-scoped GitHub issue snapshot"),
+        (None, 0.8, "unverified tenant-scoped GitHub issue snapshot"),
+    ],
+)
+def test_contribution_lead_confidence_discloses_live_status(
+    live_status, expected_strength, expected_reason
+):
+    planner = RampPlanner(Mock())
+    issue = {
+        "ref": "github-issue:delivery-42:42",
+        "repository_id": "repo-1",
+        "number": 42,
+        "title": "Add retry visibility",
+        "file_paths": ["api/handlers/webhook.go"],
+        "acceptance_checks": ["Show retry state", "Add a regression test"],
+        "labels": ["good first issue"],
+        "live_status": live_status,
+    }
+
+    candidate = planner._contribution_candidates(
+        "backend-engineer",
+        "company-1",
+        [issue],
+        [surface("api/handlers/webhook.go")],
+    )[0]
+
+    assert candidate.evidence_strength == expected_strength
+    assert expected_reason in candidate.metadata["selection_reason"]
+    assert planner.engine.contribution_eligible(candidate)
