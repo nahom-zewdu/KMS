@@ -156,6 +156,7 @@ A generation passing unit tests is not, by itself, evidence that the product is 
 ## 11. Current evidence boundaries
 
 The current implementation can safely use:
+- role-surface path/module vocabulary as a **weak discovery signal only**; the current planner does not yet have explicit role-to-capability evidence, so role matches must remain provisional and generic roles must not inherit backend assumptions;
 - active-snapshot `OWNS` edges as **historical contributor signals**, not current team ownership;
 - tenant-scoped GitHub push events, normalized to commits whose changed paths still exist in the active indexed repository snapshot;
 - indexed implementation relationships only when their behavioral provenance passes the existing qualification rules;
