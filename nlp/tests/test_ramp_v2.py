@@ -872,11 +872,16 @@ def test_workflow_label_uses_qualified_behavioral_boundary(relation_type, expect
 
     assert workflow.name == expected_label
     candidate = planner.engine.from_workflow(workflow)
-    assert planner._title(candidate) == f"Trace the observed {expected_label}"
-    assert candidate.objective == (
-        f"Trace the observed {expected_label} across the referenced implementation surfaces, "
-        "separating verified relationships from unknown control or data flow."
-    )
+    if relation_type == "ROUTE_HANDLER_OPERATION":
+        # Complete call-site provenance enables the specific source-grounded lesson.
+        assert planner._title(candidate).startswith("Trace ")
+        assert candidate.objective.startswith("Explain the source-observed boundary:")
+    else:
+        assert planner._title(candidate) == f"Trace the observed {expected_label}"
+        assert candidate.objective == (
+            f"Trace the observed {expected_label} across the referenced implementation surfaces, "
+            "separating verified relationships from unknown control or data flow."
+        )
 
 def test_route_operation_workflow_uses_source_detail_and_both_provenance_locations():
     planner = RampPlanner(Mock())
@@ -1083,8 +1088,9 @@ def test_route_operation_workflow_falls_back_when_provenance_is_incomplete():
     )[0]
     candidate = planner.engine.from_workflow(workflow)
 
-    assert planner._title(candidate) == "Trace the observed route-to-handler operation path"
-    assert candidate.objective.startswith("Trace the observed route-to-handler operation path")
+    assert workflow.name == "route-to-handler path"
+    assert planner._title(candidate) == "Trace the observed route-to-handler path"
+    assert candidate.objective.startswith("Trace the observed route-to-handler path")
     assert "api/routes.go:12" not in candidate.concrete_action
 
 
