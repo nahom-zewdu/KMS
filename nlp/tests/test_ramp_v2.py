@@ -63,6 +63,33 @@ def surface(path, importance=0.5, author="alice"):
     )
 
 
+def assert_whole_plan_contract(plan):
+    """Check persisted steps form a complete, traceable user-facing progression."""
+    steps = plan["steps"]
+    assert steps
+    for index, step in enumerate(steps):
+        learning = step["learning"]
+        assert learning["outcome"].strip()
+        assert learning["why_now"].strip()
+        assert learning["context"].strip()
+        assert learning["help"]["status"] in {"known", "unknown"}
+        assert step["do"].strip()
+        assert step["done_when"].strip()
+        assert step["evidence"]
+        assert step["target"]["files"]
+        transition = learning["next_transition"]
+        if index + 1 < len(steps):
+            following = steps[index + 1]
+            assert transition["kind"] == "next_outcome"
+            assert transition["title"] == following["title"]
+            assert transition["outcome"] == following["learning"]["outcome"]
+            assert transition["relationship"] in {"unlocks", "evidence_based_sequence"}
+            assert transition["reason"].strip()
+        else:
+            assert transition["kind"] == "plan_end"
+            assert transition["message"].strip()
+
+
 def relation(source, target, relation_type="CALLS", strength="derived"):
     """Build explicit implementation evidence for workflow discovery tests."""
     return Evidence(
@@ -609,6 +636,7 @@ def test_generated_plan_includes_issue_backed_contribution_after_orientation():
     assert contribution["target"]["files"][0]["github_url"] == (
         "https://github.com/acme/service/blob/main/api/handlers/webhook.go"
     )
+    assert_whole_plan_contract(plan)
 
 def test_implementation_relationships_resolves_active_snapshot_before_inventory_query():
     source_id = "11111111-1111-4111-8111-111111111111"
@@ -1302,6 +1330,7 @@ def test_synthetic_frontend_ramp_prioritizes_frontend_surfaces_over_backend_path
     assert "internal/payments/service.go" not in paths
     assert "build/server.go" not in paths
     assert "mapping/engine.go" not in paths
+    assert_whole_plan_contract(plan)
 
 
 def test_generation_excludes_paths_ambiguous_across_repositories():
@@ -1356,6 +1385,7 @@ def test_synthetic_generic_engineer_ramp_does_not_assume_backend_responsibility(
         for step in role_steps
     )
     assert "backend" not in plan["steps"][0]["learning"]["context"].lower()
+    assert_whole_plan_contract(plan)
 
 
 
