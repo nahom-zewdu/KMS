@@ -711,7 +711,7 @@ def test_ownership_signals_generate_maintainer_discovery_without_claiming_owners
         if step["machine"]["candidate_type"] == "change-practice"
     )
 
-    assert change_step["title"] == "Find maintainers for your role's code"
+    assert change_step["title"] == "Identify contributors and confirm maintainers"
     assert change_step["machine"]["stage"] == "change_model"
     assert change_step["owners"] == []
     assert {item["contributor_name"] for item in change_step["evidence"]} == {"alice", "bob"}
