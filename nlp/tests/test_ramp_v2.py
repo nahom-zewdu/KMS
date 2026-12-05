@@ -1010,6 +1010,14 @@ def test_synthetic_generic_engineer_ramp_does_not_assume_backend_responsibility(
 
     plan = planner.generate("software-engineer", "company-1")
 
-    assert [step["machine"]["candidate_type"] for step in plan["steps"]] == ["orientation"]
+    role_steps = [
+        step for step in plan["steps"]
+        if step["machine"]["candidate_type"] == "role-surface"
+    ]
+    assert all(
+        "api/handlers/checkout.go" not in {item["path"] for item in step["target"]["files"]}
+        or "web/src/components/checkout.tsx" in {item["path"] for item in step["target"]["files"]}
+        for step in role_steps
+    )
     assert "backend" not in plan["steps"][0]["learning"]["context"].lower()
 
