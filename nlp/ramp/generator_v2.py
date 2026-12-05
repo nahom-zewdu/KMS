@@ -847,6 +847,23 @@ class RampPlanner:
             "Keep unsupported responsibilities and assumptions explicitly unknown."
         ))
 
+        if candidate.candidate_type == "workflow-learning":
+            route_signal = next(
+                (
+                    signal for signal in candidate.metadata.get("signals", [])
+                    if signal.get("label") == "ROUTE_HANDLER_OPERATION"
+                ),
+                None,
+            )
+            provenance = route_signal.get("provenance", {}) if route_signal else {}
+            limitations = provenance.get("limitations", [])
+            if isinstance(limitations, list) and limitations:
+                context = (
+                    f"{context} Extractor limitations: "
+                    + "; ".join(str(item) for item in limitations if item)
+                    + "."
+                )
+
         return {
             "outcome": candidate.objective,
             "why_now": why_now,
@@ -870,6 +887,16 @@ class RampPlanner:
             title = str(issue.get("title") or "Review a newcomer-friendly issue")
             return f"Review issue #{number}: {title}".strip(": ")
         if candidate.candidate_type == "workflow-learning":
+            learning_title = next(
+                (
+                    str(signal.get("learning_title") or "").strip()
+                    for signal in candidate.metadata.get("signals", [])
+                    if signal.get("learning_title")
+                ),
+                "",
+            )
+            if learning_title:
+                return learning_title
             workflow_name = str(candidate.metadata.get("workflow_name") or "").strip()
             if workflow_name:
                 return f"Trace the observed {workflow_name}"
