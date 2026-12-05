@@ -325,6 +325,20 @@ class WorkflowDiscoverer:
         "ROUTE_HANDLER_OPERATION",
     }
 
+    @staticmethod
+    def _has_call_site_provenance(item: Evidence) -> bool:
+        metadata = item.metadata if isinstance(item.metadata, dict) else {}
+        provenance = metadata.get("provenance")
+        if not isinstance(provenance, dict):
+            return False
+        call_line = provenance.get("call_line")
+        return (
+            provenance.get("call_source_file") == metadata.get("target_ref")
+            and isinstance(call_line, int)
+            and call_line >= 1
+            and provenance.get("call_observation") == "direct"
+        )
+
     @classmethod
     def _is_qualified_behavioral_relation(cls, item: Evidence) -> bool:
         """Accept explicitly typed behavioral observations with source provenance.
@@ -379,8 +393,18 @@ class WorkflowDiscoverer:
             str(item.metadata.get("relation_type") or "").upper()
             for item in relations
         }
-        if "ROUTE_HANDLER_OPERATION" in relation_types:
+        route_operation = next(
+            (
+                item for item in relations
+                if str(item.metadata.get("relation_type") or "").upper()
+                == "ROUTE_HANDLER_OPERATION"
+            ),
+            None,
+        )
+        if route_operation and WorkflowDiscoverer._has_call_site_provenance(route_operation):
             return "route-to-handler operation path"
+        if "ROUTE_HANDLER_OPERATION" in relation_types:
+            return "route-to-handler path"
         if "HANDLER_INVOKES" in relation_types:
             return "handler-to-operation path"
         if "ROUTE_HANDLES" in relation_types:
