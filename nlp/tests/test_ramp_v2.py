@@ -828,13 +828,14 @@ def test_github_history_uses_company_scoped_push_commits_and_active_file_paths()
             "default_branch": "main",
         }]),
         "codebase_files": Query([
-            {"file_path": "api/server.go", "snapshot_id": "snapshot-current"},
-            {"file_path": "api/handler.go", "snapshot_id": "snapshot-current"},
-            {"file_path": "deleted/old.go", "snapshot_id": "snapshot-old"},
+            {"repository_id": "repo-1", "file_path": "api/server.go", "snapshot_id": "snapshot-current"},
+            {"repository_id": "repo-1", "file_path": "api/handler.go", "snapshot_id": "snapshot-current"},
+            {"repository_id": "repo-1", "file_path": "deleted/old.go", "snapshot_id": "snapshot-old"},
         ]),
         "events": Query([{
             "delivery_id": "delivery-1",
             "company_id": company_id,
+            "source": "github",
             "event_type": "push",
             "created_at": "2026-12-01T10:00:00Z",
             "payload": {
