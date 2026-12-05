@@ -19,6 +19,10 @@ class WorkflowDiscoverer:
     _RELATION_STRENGTH = {"direct": 1.0, "derived": 0.8, "inferred": 0.4, "missing": 0.0}
     _MAX_PATH_FILES = 8
     _MAX_CANDIDATES_PER_COMPONENT = 8
+    # Bound intermediate exploration as well as final output. A dense component
+    # can have exponentially many simple paths even when only a few are returned.
+    _MAX_PATH_EXPLORATIONS = 2048
+    _MAX_PATHS_PER_COMPONENT = 64
 
     def discover(
         self,
@@ -87,8 +91,18 @@ class WorkflowDiscoverer:
             )
 
         paths: List[Tuple[List[str], List[Evidence]]] = []
+        expansion_budget = [self._MAX_PATH_EXPLORATIONS]
         for start in starts:
-            paths.extend(self._bounded_paths(start, adjacency, component_set, by_path))
+            remaining_paths = self._MAX_PATHS_PER_COMPONENT - len(paths)
+            if expansion_budget[0] <= 0 or remaining_paths <= 0:
+                break
+            paths.extend(
+                self._bounded_paths(
+                    start, adjacency, component_set, by_path,
+                    expansion_budget=expansion_budget,
+                    max_paths=remaining_paths,
+                )
+            )
 
         candidates = [
             self._path_candidate(path, path_relations, by_path, role_tokens)
@@ -119,11 +133,22 @@ class WorkflowDiscoverer:
         adjacency: Dict[str, List[Tuple[str, Evidence]]],
         component: set[str],
         by_path: Dict[str, ImplementationSurface],
+        *,
+        expansion_budget: List[int] | None = None,
+        max_paths: int | None = None,
     ) -> List[Tuple[List[str], List[Evidence]]]:
-        """Enumerate maximal simple paths with a fixed file bound."""
+        """Enumerate deterministic simple paths within shared work and output budgets."""
         paths: List[Tuple[List[str], List[Evidence]]] = []
+        budget = expansion_budget if expansion_budget is not None else [self._MAX_PATH_EXPLORATIONS]
+        path_limit = max_paths if max_paths is not None else self._MAX_PATHS_PER_COMPONENT
 
         def visit(current_path: List[str], current_relations: List[Evidence]) -> None:
+            if len(paths) >= path_limit:
+                return
+            if budget[0] <= 0:
+                if len(current_path) >= 2:
+                    paths.append((current_path, current_relations))
+                return
             neighbor_map = {
                 (target, relation.ref): (target, relation)
                 for target, relation in adjacency.get(current_path[-1], [])
@@ -136,6 +161,11 @@ class WorkflowDiscoverer:
                     paths.append((current_path, current_relations))
                 return
             for target, relation in neighbors:
+                if budget[0] <= 0 or len(paths) >= path_limit:
+                    if len(current_path) >= 2:
+                        paths.append((current_path, current_relations))
+                    return
+                budget[0] -= 1
                 visit(current_path + [target], current_relations + [relation])
 
         visit([start], [])
