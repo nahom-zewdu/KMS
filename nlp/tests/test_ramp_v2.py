@@ -980,3 +980,36 @@ def test_candidate_selection_caps_plan_and_drops_near_duplicate_workflows():
     ]
     assert selected_workflows == ["workflow-a", "workflow-b", "workflow-c"]
     assert len(selected) <= engine.MAX_PLAN_STEPS
+
+def test_synthetic_frontend_ramp_prioritizes_frontend_surfaces_over_backend_paths():
+    planner = planner_with_evidence([
+        surface("web/src/components/checkout.tsx", 0.95),
+        surface("api/handlers/checkout.go", 0.9),
+        surface("internal/payments/service.go", 0.8),
+    ])
+    planner.store.save_plan = Mock()
+
+    plan = planner.generate("frontend-engineer", "company-1")
+    role_step = next(
+        step for step in plan["steps"]
+        if step["machine"]["candidate_type"] == "role-surface"
+    )
+
+    paths = {item["path"] for item in role_step["target"]["files"]}
+    assert "web/src/components/checkout.tsx" in paths
+    assert "api/handlers/checkout.go" not in paths
+    assert "internal/payments/service.go" not in paths
+
+
+def test_synthetic_generic_engineer_ramp_does_not_assume_backend_responsibility():
+    planner = planner_with_evidence([
+        surface("api/handlers/checkout.go", 0.95),
+        surface("web/src/components/checkout.tsx", 0.9),
+    ])
+    planner.store.save_plan = Mock()
+
+    plan = planner.generate("software-engineer", "company-1")
+
+    assert [step["machine"]["candidate_type"] for step in plan["steps"]] == ["orientation"]
+    assert "backend" not in plan["steps"][0]["learning"]["context"].lower()
+
