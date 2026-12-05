@@ -994,6 +994,18 @@ class RampPlanner:
         ))
 
         if candidate.candidate_type == "workflow-learning":
+            confidence_label = (
+                "direct"
+                if candidate.evidence_strength >= 1.0
+                else "derived"
+                if candidate.evidence_strength >= 0.8
+                else "lower-confidence"
+            )
+            context = (
+                f"{context} Relationship evidence confidence: {confidence_label}. "
+                "This confidence describes the evidence record, not runtime execution "
+                "or end-to-end behavior; verify each boundary in current source."
+            )
             route_signal = next(
                 (
                     signal for signal in candidate.metadata.get("signals", [])
