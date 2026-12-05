@@ -329,7 +329,7 @@ class RampPlanner:
             if item.get("file_path") in by_path
             and item.get("ref")
             and (not role_paths or item.get("file_path") in role_paths)
-            and _safe_confidence(item.get("confidence")) >= 0.5
+            and self._safe_confidence(item.get("confidence")) >= 0.5
         ]
         if not relevant:
             return None
@@ -451,6 +451,14 @@ class RampPlanner:
             if self.engine.contribution_eligible(candidate):
                 result.append(candidate)
         return result
+
+    @staticmethod
+    def _safe_confidence(value: Any) -> float:
+        """Normalize untrusted persisted confidence values to a bounded score."""
+        try:
+            return max(0.0, min(1.0, float(value)))
+        except (TypeError, ValueError):
+            return 0.0
 
     @staticmethod
     def _with_prerequisite(candidate: RampCandidate, prerequisite: str) -> RampCandidate:
