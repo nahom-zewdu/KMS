@@ -683,7 +683,9 @@ class RampPlanner:
                 prerequisites=[prerequisite] if prerequisite else [],
                 role_relevance=1.0 if role_relevant else 0.65,
                 prerequisite_value=0.7,
-                evidence_strength=1.0,
+                # A webhook snapshot is a useful lead, but only a successful
+                # live GitHub check establishes current open/unassigned status.
+                evidence_strength=1.0 if issue.get("live_status") == "verified" else 0.8,
                 workflow_value=0.75,
                 actionability=0.9,
                 verification_strength=0.85,
@@ -704,8 +706,14 @@ class RampPlanner:
                 metadata={
                     "issue": issue,
                     "selection_reason": (
-                        "Grounded in a tenant-scoped open, unassigned GitHub issue explicitly labeled "
-                        "good-first-issue/help-wanted, with multiple acceptance checks and paths matching indexed files."
+                        (
+                            "Live-verified as an open, unassigned GitHub issue "
+                            if issue.get("live_status") == "verified"
+                            else "Grounded in an unverified tenant-scoped GitHub issue snapshot; "
+                            "current status and assignment must be rechecked. "
+                        )
+                        + "The issue is labeled good-first-issue/help-wanted, has multiple acceptance "
+                        "checks, and references paths matching indexed files."
                     ),
                 },
             )
