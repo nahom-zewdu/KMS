@@ -340,7 +340,7 @@ class RampPlanner:
             {
                 "person_name": str(item["person_name"]),
                 "file_path": str(item["file_path"]),
-                "confidence": _safe_confidence(item.get("confidence")),
+                "confidence": self._safe_confidence(item.get("confidence")),
             }
             for item in relevant
         ]
