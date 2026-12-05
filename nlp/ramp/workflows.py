@@ -310,11 +310,19 @@ class WorkflowDiscoverer:
             return False
         if not item.repository_id or provenance.get("repository_id") != item.repository_id:
             return False
+        source_ref = metadata.get("source_ref")
+        target_ref = metadata.get("target_ref")
         required = (
             "repository_id", "source_revision", "extractor_id", "extractor_version",
             "source_file", "line", "observation",
         )
         if any(provenance.get(key) in (None, "") for key in required):
+            return False
+        if provenance.get("source_file") != source_ref:
+            return False
+        if not isinstance(source_ref, str) or not source_ref or not isinstance(target_ref, str) or not target_ref:
+            return False
+        if not re.fullmatch(r"[0-9a-f]{40}", str(provenance.get("source_revision") or "").lower()):
             return False
         try:
             if int(provenance["line"]) < 1:
