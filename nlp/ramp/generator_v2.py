@@ -125,6 +125,22 @@ class RampPlanner:
             )
             for index, candidate in enumerate(selected)
         ]
+        for index, step in enumerate(steps):
+            if index + 1 < len(steps):
+                next_step = steps[index + 1]
+                step["learning"]["next_transition"] = {
+                    "kind": "next_outcome",
+                    "title": next_step["title"],
+                    "outcome": next_step["learning"]["outcome"],
+                }
+            else:
+                step["learning"]["next_transition"] = {
+                    "kind": "plan_end",
+                    "message": (
+                        "No further evidence-backed step was selected. Use this outcome and "
+                        "the remaining unknowns to agree on the next task with a maintainer."
+                    ),
+                }
 
         plan = {
             "company_id": company_id,
@@ -757,6 +773,7 @@ class RampPlanner:
                 {"id": "explain", "label": "Explain the outcome without relying on path names alone", "done": False},
             ],
             "evidence": evidence,
+            "learning": self._learning_contract(candidate),
             "machine": {
                 "candidate_id": candidate.candidate_id,
                 "candidate_type": candidate.candidate_type,
@@ -772,6 +789,76 @@ class RampPlanner:
                 "commit_examples": candidate.metadata.get("commit_examples", []),
             },
             "overrides": {"title": False, "why": False, "owners": False, "risk_tier": False, "order": False},
+        }
+
+    @staticmethod
+    def _learning_contract(candidate: RampCandidate) -> Dict[str, Any]:
+        """Preserve the user-facing learning semantics independently of presentation fields."""
+        why_now = {
+            "orient": (
+                "Start here: a minimal system map gives the engineer context before narrowing "
+                "the investigation to role-specific code."
+            ),
+            "role_surface": (
+                "With the system map established, narrow the investigation to candidate role-relevant "
+                "surfaces and verify their responsibilities in source."
+            ),
+            "workflow": (
+                "The role surface narrows the search; this step follows only a behavior path supported "
+                "by qualified implementation relationships."
+            ),
+            "change_model": (
+                "After identifying relevant code, inspect its actual change history or contributor "
+                "signals to understand what still needs team confirmation."
+            ),
+            "contribution": (
+                "Use the preceding codebase investigation to evaluate this bounded issue before "
+                "agreeing on implementation scope with a maintainer."
+            ),
+        }.get(candidate.stage, "This outcome was selected from the available company-scoped evidence.")
+
+        context = {
+            "orientation": (
+                "Map the indexed repositories, modules, and implementation files. Directory names "
+                "and structural relationships are navigation clues, not proof of runtime responsibility."
+            ),
+            "role-surface": (
+                "Role relevance is provisional when based on path or module vocabulary. Confirm the "
+                "actual responsibility by reading current source and checking available history."
+            ),
+            "workflow-learning": (
+                "The path is based on qualified behavioral relationship evidence. Verify each boundary "
+                "in current source; do not treat imports or file proximity as runtime behavior."
+            ),
+            "change-history": (
+                "Commit messages and changed paths identify diffs to inspect. They do not establish "
+                "runtime behavior, test coverage, review policy, or why a change was made."
+            ),
+            "change-practice": (
+                "Contributor records are historical signals only. They do not establish current "
+                "ownership, maintainer availability, or the review path."
+            ),
+            "contribution-lead": (
+                "This is an issue lead grounded in company-scoped GitHub issue evidence and indexed "
+                "implementation paths. Re-check live status and agree on scope before editing."
+            ),
+        }.get(candidate.candidate_type, (
+            "Validate the candidate outcome against the linked company evidence and current source. "
+            "Keep unsupported responsibilities and assumptions explicitly unknown."
+        ))
+
+        return {
+            "outcome": candidate.objective,
+            "why_now": why_now,
+            "context": context,
+            "help": {
+                "status": "unknown",
+                "message": (
+                    "No current maintainer or review contact is confirmed by this evidence. "
+                    "Ask the team to identify the appropriate person before making changes."
+                ),
+            },
+            "next_transition": None,
         }
 
     @staticmethod
