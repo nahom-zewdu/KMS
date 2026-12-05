@@ -754,8 +754,12 @@ def test_route_operation_workflow_uses_source_detail_and_both_provenance_locatio
         }
     )
 
+    surfaces = [
+        surface("api/handlers/routes.go"),
+        surface("api/handlers/github.go"),
+    ]
     workflow = planner.workflows.discover(
-        [surface("api/handlers/routes.go"), surface("api/handlers/github.go")],
+        surfaces,
         [observed],
         "software-engineer",
     )[0]
@@ -774,6 +778,21 @@ def test_route_operation_workflow_uses_source_detail_and_both_provenance_locatio
     assert "conditional execution" in candidate.verification_method
     assert "downstream behavior beyond the direct call site" in learning["context"]
     assert candidate.metadata["signals"][0]["provenance"]["call_line"] == 87
+
+    serialized = planner._serialize(
+        candidate,
+        "software-engineer",
+        "company-1",
+        3,
+        {item.path: item for item in surfaces},
+        {observed.ref: observed},
+    )
+    assert serialized["title"] == "Trace POST /github to githubIngest.IngestGitHubEvent"
+    assert serialized["understand"] == learning["outcome"]
+    assert "api/handlers/routes.go:42" in serialized["do"]
+    assert "api/handlers/github.go:87" in serialized["done_when"]
+    assert "runtime dispatch" in serialized["learning"]["context"]
+    assert serialized["evidence"][0]["detail"] == observed.detail
 
 
 def test_route_operation_workflow_falls_back_when_provenance_is_incomplete():
