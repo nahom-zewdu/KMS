@@ -226,7 +226,8 @@ class WorkflowDiscoverer:
             workflow_value=min(1.0, 0.65 + min(relation_count, 7) * 0.05),
             actionability=0.9,
             verification_strength=min(1.0, 0.55 + relation_strength * 0.35),
-            help_available=0.7 if any(surface.last_author for surface in path_surfaces) else 0.0,
+            # A file's last author is not a confirmed onboarding contact.
+            help_available=0.0,
             history_strength=0.0,
             risk="review",
             objective=learning["objective"] if learning else (
