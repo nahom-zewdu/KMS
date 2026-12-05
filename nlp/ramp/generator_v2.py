@@ -531,9 +531,16 @@ class RampPlanner:
 
     @staticmethod
     def _role_tokens(role: str) -> List[str]:
-        """Return discovery tokens for role relevance; these are never treated as ownership proof."""
-        if "frontend" in role:
-            return ["frontend", "components", "app", "ui"]
-        if "data" in role:
-            return ["data", "pipeline", "worker", "nlp", "analytics"]
-        return ["api", "handler", "service", "repository", "worker", "ingest", "engine"]
+        """Return role discovery tokens without assigning generic roles a backend bias."""
+        normalized = (role or "").lower().replace("_", "-")
+        frontend = ["frontend", "components", "app", "ui"]
+        backend = ["api", "handler", "service", "repository", "worker", "ingest", "engine"]
+        if "fullstack" in normalized or "full-stack" in normalized:
+            return frontend + backend
+        if "frontend" in normalized:
+            return frontend
+        if any(token in normalized for token in ("data", "machine-learning", "ml-engineer", "ai-engineer")):
+            return ["data", "pipeline", "worker", "nlp", "analytics", "model", "inference", "training"]
+        if "backend" in normalized:
+            return backend
+        return []
