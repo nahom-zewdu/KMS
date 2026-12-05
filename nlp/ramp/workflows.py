@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
+import re
 from typing import Dict, List, Sequence, Tuple
 
 from .models import Evidence, ImplementationSurface, WorkflowCandidate
@@ -161,6 +162,12 @@ class WorkflowDiscoverer:
         relation_count = len(path_relations)
         confidence = "direct" if relation_strength >= 1.0 else "derived" if relation_strength >= 0.8 else "inferred"
         label = self._label(path_surfaces, path_relations)
+        route_operation = next(
+            (item for item in path_relations
+             if str(item.metadata.get("relation_type") or "").upper() == "ROUTE_HANDLER_OPERATION"),
+            None,
+        )
+        learning = self._route_operation_learning(route_operation) if route_operation else None
         candidate_id = self._candidate_id(path_surfaces, path_relations)
         return WorkflowCandidate(
             candidate_id=f"workflow:{candidate_id}",
@@ -175,6 +182,9 @@ class WorkflowDiscoverer:
                     "source": item.source,
                     "from": item.metadata.get("source_ref"),
                     "to": item.metadata.get("target_ref"),
+                    "detail": item.detail,
+                    "provenance": dict(item.metadata.get("provenance") or {}),
+                    "learning_title": learning["title"] if learning and item is route_operation else None,
                 }
                 for item in path_relations
             ],
@@ -187,15 +197,15 @@ class WorkflowDiscoverer:
             help_available=0.7 if any(surface.last_author for surface in path_surfaces) else 0.0,
             history_strength=0.0,
             risk="review",
-            objective=(
+            objective=learning["objective"] if learning else (
                 f"Trace the observed {label} across the referenced implementation surfaces, "
                 "separating verified relationships from unknown control or data flow."
             ),
-            action=(
+            action=learning["action"] if learning else (
                 "Start from the first referenced surface and follow only the observed implementation "
                 "relationships. Verify each boundary in source and mark any missing link as unknown."
             ),
-            verification=(
+            verification=learning["verification"] if learning else (
                 "The workflow is complete when the engineer can explain this bounded path using the referenced "
                 "source and identify exactly where KMS evidence ends."
             ),
@@ -206,6 +216,56 @@ class WorkflowDiscoverer:
                 "as company-scoped evidence."
             ),
         )
+
+    @staticmethod
+    def _route_operation_learning(relation: Evidence) -> Dict[str, str]:
+        """Turn a bounded route/handler/call observation into a concrete lesson."""
+        detail = str(relation.detail or "").strip()
+        provenance = relation.metadata.get("provenance")
+        if not isinstance(provenance, dict):
+            return {}
+        source_file = str(provenance.get("source_file") or "").strip()
+        call_file = str(provenance.get("call_source_file") or "").strip()
+        source_line = provenance.get("line")
+        call_line = provenance.get("call_line")
+        if (
+            not source_file or not call_file
+            or not isinstance(source_line, int) or source_line < 1
+            or not isinstance(call_line, int) or call_line < 1
+            or source_file != str(relation.metadata.get("source_ref") or "")
+            or call_file != str(relation.metadata.get("target_ref") or "")
+            or not detail
+        ):
+            return {}
+        match = re.match(
+            r"^(?P<method>GET|POST|PUT|PATCH|DELETE|OPTIONS|HEAD) "
+            r"(?P<route>\\S+) is registered to (?P<handler>[^,]+), "
+            r"which directly calls (?P<operation>.+)$",
+            detail,
+        )
+        title = (
+            f"Trace {match.group('method')} {match.group('route')} to {match.group('operation')}"
+            if match else "Trace the observed route-to-operation boundary"
+        )
+        return {
+            "title": title,
+            "objective": (
+                f"Explain the source-observed boundary: {detail}. "
+                "Distinguish the extracted route registration and direct call site from behavior "
+                "that has not been established."
+            ),
+            "action": (
+                f"Inspect {source_file}:{source_line} to verify the route registration, then "
+                f"{call_file}:{call_line} to verify the handler's direct call site. "
+                "Compare both locations at the indexed revision and record any mismatch; do not "
+                "infer that the call executes for every request or that downstream work completes."
+            ),
+            "verification": (
+                f"Explain the observed route-to-handler-to-call chain from {source_file}:{source_line} "
+                f"and {call_file}:{call_line}. Identify the exact direct call, then explicitly state "
+                "that runtime dispatch, conditional execution, and downstream behavior remain unverified."
+            ),
+        }
 
     @staticmethod
     def _components(adjacency: Dict[str, List[Tuple[str, Evidence]]]) -> List[List[str]]:
