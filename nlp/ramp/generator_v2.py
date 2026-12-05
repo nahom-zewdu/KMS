@@ -408,7 +408,7 @@ class RampPlanner:
                 "selection_reason": (
                     "Selected from role-token matches as weak discovery signals. "
                     + corroboration_note
-                    + "Neither paths nor historical activity establish current role ownership."
+                    + "The role mapping remains provisional: neither paths nor historical activity establish current role ownership."
                 ),
             },
         )
