@@ -193,6 +193,7 @@ def test_planner_does_not_fabricate_workflow_without_relationship_evidence():
         "entities": Query([]),
         "edges": Query([]),
         "raw_data": Query([]),
+        "events": Query([]),
         "ramp_plans": Query([]),
         "ramp_step_progress": Query([]),
     }[name]
@@ -276,7 +277,7 @@ def test_optional_evidence_failures_are_logged_and_generation_continues(caplog):
     optional_sources = {
         "module_records": ("module_records", "codebase_modules", "list module records"),
         "ownership": ("ownership", "edges", "list ownership relationships"),
-        "github_history": ("github_history", "raw_data", "list GitHub history"),
+        "github_history": ("github_history", "events", "list tenant-scoped GitHub push history"),
         "implementation_relationships": ("implementation_relationships", "entities", "list file entities"),
         "contribution_issues": ("github_contribution_issues", "events", "list company GitHub issue events"),
     }
