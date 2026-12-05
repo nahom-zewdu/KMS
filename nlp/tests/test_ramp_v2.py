@@ -262,6 +262,7 @@ def test_planner_does_not_fabricate_workflow_without_relationship_evidence():
     transition = plan["steps"][0]["learning"]["next_transition"]
     assert transition["relationship"] == "unlocks"
     assert "system map" in transition["reason"].lower()
+    assert_whole_plan_contract(plan)
     planner.store.save_plan.assert_called_once()
 
 
