@@ -157,54 +157,113 @@ class RampEvidenceStore:
         return [str(row["id"]) for row in self._repository_records(company_id) if row.get("id")]
 
     def ownership(self, company_id: str) -> List[Dict[str, Any]]:
-        """Return ownership edges available in the existing knowledge graph."""
+        """Return active-snapshot ownership signals with resolved contributor and file identity.
+
+        These edges represent the latest indexed contributor for a file, not
+        authoritative team ownership or guaranteed maintainer availability.
+        """
         self._require_company_id(company_id)
         response = self._retrieve(
             "edges",
             "list ownership relationships",
             lambda: (
-                (
-                    self.supabase.table("edges")
-                    .select("source_id, target_id, type, metadata, confidence, snapshot_id")
-                    .eq("company_id", company_id)
-                    .eq("type", "OWNS")
-                    .limit(5000)
-                    .execute()
-                )
+                self.supabase.table("edges")
+                .select("id, source_id, target_id, type, metadata, confidence, snapshot_id")
+                .eq("company_id", company_id)
+                .eq("type", "OWNS")
+                .limit(5000)
+                .execute()
             ),
         )
-        active_snapshot_by_file: Dict[str, str] = {}
-        for repository in self._repository_records(company_id):
+        repositories = self._repository_records(company_id)
+        active_file_metadata: Dict[str, Dict[str, str]] = {}
+        for repository in repositories:
             repository_id = str(repository.get("id") or "")
-            full_name = str(repository.get("full_name") or "")
-            if not repository_id or not full_name:
-                continue
             active_snapshot_id = str(repository.get("active_snapshot_id") or "")
+            if not repository_id or not active_snapshot_id:
+                continue
             files = self._retrieve(
                 "codebase_files",
                 "resolve active ownership snapshot",
                 lambda repository_id=repository_id: (
                     self.supabase.table("codebase_files")
-                    .select("file_path,snapshot_id")
+                    .select("file_path,snapshot_id,repository_id")
                     .eq("repository_id", repository_id)
                     .execute()
                 ),
             )
             for file_row in getattr(files, "data", []) or []:
                 path = str(file_row.get("file_path") or "")
-                if path and str(file_row.get("snapshot_id") or "") == active_snapshot_id:
-                    entity_id = str(uuid.uuid5(
-                        uuid.NAMESPACE_URL, f"file:{company_id}:{full_name}:{path}"
-                    ))
-                    active_snapshot_by_file[entity_id] = active_snapshot_id
+                if not path or str(file_row.get("snapshot_id") or "") != active_snapshot_id:
+                    continue
+                entity_id = str(uuid.uuid5(
+                    uuid.NAMESPACE_URL,
+                    f"file:{company_id}:{repository.get('full_name')}:{path}",
+                ))
+                active_file_metadata[entity_id] = {
+                    "snapshot_id": active_snapshot_id,
+                    "repository_id": repository_id,
+                    "file_path": path,
+                }
 
-        return [
+        edge_rows = [
             row for row in (getattr(response, "data", []) or [])
             if isinstance(row, dict)
-            and str(row.get("snapshot_id") or "") == active_snapshot_by_file.get(
-                str(row.get("target_id") or ""), ""
-            )
+            and str(row.get("snapshot_id") or "") == active_file_metadata.get(
+                str(row.get("target_id") or ""), {}
+            ).get("snapshot_id")
         ]
+        entity_ids = sorted({
+            str(row.get(field))
+            for row in edge_rows
+            for field in ("source_id", "target_id")
+            if row.get(field)
+        })
+        if not entity_ids:
+            return []
+        entity_response = self._retrieve(
+            "entities",
+            "resolve ownership people and files",
+            lambda: (
+                self.supabase.table("entities")
+                .select("id,type,name,metadata")
+                .eq("company_id", company_id)
+                .in_("id", entity_ids)
+                .execute()
+            ),
+        )
+        entities = {
+            str(row.get("id")): row
+            for row in (getattr(entity_response, "data", []) or [])
+            if isinstance(row, dict) and row.get("id")
+        }
+
+        result: List[Dict[str, Any]] = []
+        for edge in edge_rows:
+            source_id = str(edge.get("source_id") or "")
+            target_id = str(edge.get("target_id") or "")
+            person = entities.get(source_id, {})
+            file_entity = entities.get(target_id, {})
+            file_metadata = active_file_metadata.get(target_id, {})
+            if (
+                str(person.get("type") or "").upper() != "PERSON"
+                or str(file_entity.get("type") or "").upper() != "FILE"
+                or not person.get("name")
+                or not file_metadata.get("file_path")
+            ):
+                continue
+            result.append({
+                "ref": f"ownership:{edge.get('id')}",
+                "edge_id": str(edge.get("id") or ""),
+                "person_name": str(person.get("name")).strip(),
+                "file_path": file_metadata["file_path"],
+                "repository_id": file_metadata["repository_id"],
+                "snapshot_id": file_metadata["snapshot_id"],
+                "confidence": edge.get("confidence"),
+                "source_id": source_id,
+                "target_id": target_id,
+            })
+        return result
 
     def implementation_relationships(self, company_id: str) -> List[Evidence]:
         """Return graph relationships whose endpoints resolve to FILE entities.
