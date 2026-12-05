@@ -688,7 +688,7 @@ def test_workflow_step_title_uses_observed_workflow_label():
     candidate = planner.engine.from_workflow(workflow)
 
     assert candidate.metadata["workflow_name"] == workflow.name
-    assert planner._title(candidate) == "Trace the observed observed call path"
+    assert planner._title(candidate) == "Trace the observed call path"
 
 
 @pytest.mark.parametrize(
@@ -697,7 +697,7 @@ def test_workflow_step_title_uses_observed_workflow_label():
         ("ROUTE_HANDLER_OPERATION", "route-to-handler operation path"),
         ("HANDLER_INVOKES", "handler-to-operation path"),
         ("ROUTE_HANDLES", "route-to-handler path"),
-        ("INVOKES", "observed invocation path"),
+        ("INVOKES", "invocation path"),
     ],
 )
 def test_workflow_label_uses_qualified_behavioral_boundary(relation_type, expected_label):
