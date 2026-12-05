@@ -1249,6 +1249,8 @@ def test_synthetic_frontend_ramp_prioritizes_frontend_surfaces_over_backend_path
         surface("web/src/components/checkout.tsx", 0.95),
         surface("api/handlers/checkout.go", 0.9),
         surface("internal/payments/service.go", 0.8),
+        surface("build/server.go", 0.7),
+        surface("mapping/engine.go", 0.6),
     ])
     planner.store.save_plan = Mock()
 
@@ -1262,6 +1264,8 @@ def test_synthetic_frontend_ramp_prioritizes_frontend_surfaces_over_backend_path
     assert "web/src/components/checkout.tsx" in paths
     assert "api/handlers/checkout.go" not in paths
     assert "internal/payments/service.go" not in paths
+    assert "build/server.go" not in paths
+    assert "mapping/engine.go" not in paths
 
 
 def test_generation_excludes_paths_ambiguous_across_repositories():
