@@ -136,3 +136,15 @@ Track at least:
 - time to first maintainer-approved contribution when measurable.
 
 A generation passing unit tests is not, by itself, evidence that the product is useful. Product acceptance requires representative fixture evaluation and human review.
+
+## 11. Current evidence boundaries
+
+The current implementation can safely use:
+- active-snapshot `OWNS` edges as **historical contributor signals**, not current team ownership;
+- tenant-scoped GitHub push events, normalized to commits whose changed paths still exist in the active indexed repository snapshot;
+- indexed implementation relationships only when their behavioral provenance passes the existing qualification rules;
+- explicit issue events for contribution leads under the existing live-status and scope gates.
+
+The current webhook's pull-request payload is intentionally reduced before persistence and does not retain enough structured PR/review detail to support reliable review-practice recommendations. The legacy `pull_requests` table has no tenant key and is not eligible for company-scoped Ramp retrieval. Do not query it or infer review policy from its contents. A future PR-learning stage requires a separately reviewed, tenant-scoped ingestion/read model with bounded fields and repository identity.
+
+Push commit messages and changed paths are navigation evidence. They do not establish runtime behavior, code quality, test coverage, approval policy, or why a change was made. The engineer must inspect the actual diff and current source.
