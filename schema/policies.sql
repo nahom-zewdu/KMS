@@ -1,0 +1,6 @@
+-- Superseded unsafe policy drafts have been removed.
+-- The idempotent, versioned policy implementation is:
+--   schema/migrations/20261031_tenant_access_policies.sql
+-- Apply the migration, not an ad-hoc policy script. It removes all existing policies
+-- on protected tables before installing the non-recursive company membership design,
+-- then sets explicit anon/authenticated/service_role grants.
