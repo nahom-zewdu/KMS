@@ -25,6 +25,16 @@ _STAGE_ORDER = {
 class RampCandidateEngine:
     """Discover and select evidence-backed learning outcomes."""
 
+    MAX_PLAN_STEPS = 8
+    STAGE_LIMITS = {
+        "orient": 1,
+        "role_surface": 1,
+        "workflow": 3,
+        "change_model": 2,
+        "contribution": 1,
+    }
+    WORKFLOW_OVERLAP_THRESHOLD = 0.8
+
     LEARNING_WEIGHTS = {
         "role_relevance": 25.0,
         "prerequisite_value": 20.0,
@@ -97,12 +107,13 @@ class RampCandidateEngine:
         return candidate
 
     def select(self, candidates: Sequence[RampCandidate]) -> List[RampCandidate]:
-        """Select a non-redundant ordered set, respecting prerequisites and stage progression."""
+        """Select a concise progression, enforcing prerequisites, stage caps, and path diversity."""
         eligible = [candidate for candidate in candidates if self.eligible(candidate)]
         selected: List[RampCandidate] = []
         satisfied = set()
+        stage_counts: Dict[str, int] = {}
 
-        while eligible:
+        while eligible and len(selected) < self.MAX_PLAN_STEPS:
             ready = [
                 candidate for candidate in eligible
                 if all(prerequisite in satisfied for prerequisite in candidate.prerequisites)
@@ -110,14 +121,52 @@ class RampCandidateEngine:
             if not ready:
                 # Missing prerequisites are evidence gaps, not permission to invent them.
                 break
-            ready.sort(key=lambda item: (-self.score(item), _STAGE_ORDER.get(item.stage, 99), item.candidate_id))
-            chosen = ready[0]
+            ready.sort(
+                key=lambda item: (
+                    _STAGE_ORDER.get(item.stage, 99),
+                    -self.score(item),
+                    item.candidate_id,
+                )
+            )
+            chosen = next(
+                (
+                    candidate for candidate in ready
+                    if stage_counts.get(candidate.stage, 0)
+                    < self.STAGE_LIMITS.get(candidate.stage, self.MAX_PLAN_STEPS)
+                    and not self._redundant_workflow(candidate, selected)
+                ),
+                None,
+            )
+            if chosen is None:
+                break
             selected.append(chosen)
+            stage_counts[chosen.stage] = stage_counts.get(chosen.stage, 0) + 1
             satisfied.add(chosen.candidate_id)
             satisfied.add(chosen.stage)
             eligible = [item for item in eligible if item.candidate_id != chosen.candidate_id]
 
         return selected
+
+    @classmethod
+    def _redundant_workflow(
+        cls,
+        candidate: RampCandidate,
+        selected: Sequence[RampCandidate],
+    ) -> bool:
+        """Reject workflow paths that are near-subsets of an already selected path."""
+        if candidate.candidate_type != "workflow-learning":
+            return False
+        candidate_paths = set(candidate.implementation_refs)
+        if not candidate_paths:
+            return True
+        for previous in selected:
+            if previous.candidate_type != "workflow-learning":
+                continue
+            previous_paths = set(previous.implementation_refs)
+            denominator = min(len(candidate_paths), len(previous_paths))
+            if denominator and len(candidate_paths & previous_paths) / denominator > cls.WORKFLOW_OVERLAP_THRESHOLD:
+                return True
+        return False
 
     @staticmethod
     def _normalize_confidence(confidence: str) -> float:
