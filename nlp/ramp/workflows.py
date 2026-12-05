@@ -283,9 +283,9 @@ class WorkflowDiscoverer:
         if "ROUTE_HANDLES" in relation_types:
             return "route-to-handler path"
         if "INVOKES" in relation_types:
-            return "observed invocation path"
+            return "invocation path"
         if "CALLS" in relation_types:
-            return "observed call path"
+            return "call path"
 
         modules = [surface.module_path for surface in surfaces if surface.module_path]
         if modules:
