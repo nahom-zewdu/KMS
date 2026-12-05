@@ -818,6 +818,84 @@ def test_route_operation_workflow_uses_source_detail_and_both_provenance_locatio
     )
 
 
+def test_generate_emits_source_grounded_route_learning_in_the_persisted_plan():
+    planner = RampPlanner(Mock())
+    surfaces = [
+        ImplementationSurface(
+            **{
+                **surface("api/handlers/routes.go").__dict__,
+                "metadata": {
+                    "repository_full_name": "org/repo",
+                    "repository_default_branch": "main",
+                },
+            }
+        ),
+        ImplementationSurface(
+            **{
+                **surface("api/handlers/github.go").__dict__,
+                "metadata": {
+                    "repository_full_name": "org/repo",
+                    "repository_default_branch": "main",
+                },
+            }
+        ),
+    ]
+    observed = relation(
+        "api/handlers/routes.go",
+        "api/handlers/github.go",
+        relation_type="ROUTE_HANDLER_OPERATION",
+    )
+    observed = Evidence(
+        **{
+            **observed.__dict__,
+            "detail": (
+                "POST /github is registered to GitHubHandler.HandleGitHubWebhook, "
+                "which directly calls githubIngest.IngestGitHubEvent"
+            ),
+            "metadata": {
+                **observed.metadata,
+                "provenance": {
+                    **observed.metadata["provenance"],
+                    "source_file": "api/handlers/routes.go",
+                    "line": 42,
+                    "observation": "derived",
+                    "call_source_file": "api/handlers/github.go",
+                    "call_line": 87,
+                    "call_observation": "direct",
+                    "limitations": ["regex extraction; runtime dispatch is not resolved"],
+                },
+            },
+        }
+    )
+    planner.evidence.implementation_surfaces = Mock(return_value=surfaces)
+    planner.evidence.module_records = Mock(return_value=[])
+    planner.evidence.ownership = Mock(return_value=[])
+    planner.evidence.github_history = Mock(return_value=[])
+    planner.evidence.contribution_issues = Mock(return_value=[])
+    planner.evidence.evidence_for_surface = Mock(return_value=[])
+    planner.evidence.implementation_relationships = Mock(return_value=[observed])
+    planner.store.save_plan = Mock()
+
+    plan = planner.generate("software-engineer", "company-1")
+
+    step = next(
+        item for item in plan["steps"]
+        if item["machine"]["candidate_type"] == "workflow-learning"
+    )
+    assert step["title"] == "Trace POST /github to githubIngest.IngestGitHubEvent"
+    assert "GitHubHandler.HandleGitHubWebhook" in step["understand"]
+    assert "api/handlers/routes.go:42" in step["do"]
+    assert "api/handlers/github.go:87" in step["do"]
+    assert "runtime dispatch is not resolved" in step["learning"]["context"]
+    assert step["evidence"][0]["source_url"] == (
+        f"https://github.com/org/repo/blob/{'a' * 40}/api/handlers/routes.go#L42"
+    )
+    assert step["evidence"][0]["related_source_url"] == (
+        f"https://github.com/org/repo/blob/{'a' * 40}/api/handlers/github.go#L87"
+    )
+    planner.store.save_plan.assert_called_once_with(plan)
+
+
 def test_route_operation_workflow_falls_back_when_provenance_is_incomplete():
     planner = RampPlanner(Mock())
     observed = relation(
