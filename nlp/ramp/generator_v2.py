@@ -441,12 +441,20 @@ class RampPlanner:
             item for item in ownership
             if item.get("file_path") in by_path
             and item.get("ref")
+            and item.get("person_name")
             and (not role_paths or item.get("file_path") in role_paths)
             and self._safe_confidence(item.get("confidence")) >= 0.5
         ]
         if not relevant:
             return None
-        relevant.sort(key=lambda item: (str(item.get("file_path")), str(item.get("person_name"))))
+        relevant.sort(
+            key=lambda item: (
+                -by_path[str(item["file_path"])].importance,
+                str(item.get("file_path")),
+                str(item.get("person_name")),
+            )
+        )
+        relevant = relevant[:8]
         refs = sorted({str(item["file_path"]) for item in relevant})
         evidence_refs = sorted({str(item["ref"]) for item in relevant})
         contributors = [
@@ -779,7 +787,7 @@ class RampPlanner:
             if workflow_name:
                 return f"Trace the observed {workflow_name}"
         if candidate.candidate_type == "change-practice":
-            return "Find maintainers for your role's code"
+            return "Identify contributors and confirm maintainers"
         if candidate.candidate_type == "change-history":
             return "Study recent changes in your role's code"
         return {
