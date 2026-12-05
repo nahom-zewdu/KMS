@@ -325,8 +325,8 @@ def test_structural_only_relationships_keep_plan_orientational_and_provisional()
         for step in plan["steps"]
     )
     role_step = plan["steps"][1]
-    assert "provisional" in role_step["learning"]["context"].lower()
-    assert "not proof of runtime responsibility" in role_step["learning"]["context"].lower()
+    assert "provisional when based on path or module vocabulary" in role_step["learning"]["context"].lower()
+    assert "confirm the actual responsibility" in role_step["learning"]["context"].lower()
     assert "provisional" in role_step["machine"]["selection_reason"].lower()
     assert all(
         item["source"] != "edges"
