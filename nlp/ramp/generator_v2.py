@@ -686,8 +686,27 @@ class RampPlanner:
                     "label": item.detail,
                     "detail": item.detail,
                     "record_id": ref.removeprefix("edge:"),
+                    "relation_type": item.metadata.get("relation_type"),
+                    "confidence": item.metadata.get("confidence"),
                     "file_path": source_path or None,
                     "related_file_path": target_path or None,
+                    "provenance": item.metadata.get("provenance"),
+                    "source_url": (
+                        source_url(
+                            source_path,
+                            item.metadata.get("provenance", {}).get("source_revision"),
+                            item.metadata.get("provenance", {}).get("line"),
+                        )
+                        if source_path else None
+                    ),
+                    "related_source_url": (
+                        source_url(
+                            target_path,
+                            item.metadata.get("provenance", {}).get("source_revision"),
+                            item.metadata.get("provenance", {}).get("call_line"),
+                        )
+                        if target_path else None
+                    ),
                     "repository_full_name": (source_surface.metadata.get("repository_full_name") if source_surface else None),
                     "repository_default_branch": (source_surface.metadata.get("repository_default_branch") if source_surface else None),
                 })
@@ -721,16 +740,21 @@ class RampPlanner:
         }
         repository_branch = next(iter(repository_branches)) if len(repository_branches) == 1 else "HEAD"
 
-        def source_url(file_path: str) -> Optional[str]:
+        def source_url(
+            file_path: str,
+            revision: Optional[str] = None,
+            line: Optional[int] = None,
+        ) -> Optional[str]:
             surface = surfaces_by_path.get(file_path)
             if not surface:
                 return None
             repository = surface.metadata.get("repository_full_name")
-            branch = surface.metadata.get("repository_default_branch") or "HEAD"
+            ref = revision or surface.metadata.get("repository_default_branch") or "HEAD"
             if not repository:
                 return None
             encoded_path = "/".join(quote(part, safe="") for part in file_path.split("/"))
-            return f"https://github.com/{repository}/blob/{quote(str(branch), safe='/')}/{encoded_path}"
+            url = f"https://github.com/{repository}/blob/{quote(str(ref), safe='/')}/{encoded_path}"
+            return f"{url}#L{line}" if isinstance(line, int) and line > 0 else url
 
         return {
             "id": step_id,
