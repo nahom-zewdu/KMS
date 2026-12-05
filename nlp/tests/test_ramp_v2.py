@@ -1475,3 +1475,33 @@ def test_generic_role_workflow_rationale_does_not_require_role_surface():
     assert transition["title"] == workflow["title"]
     assert transition["relationship"] == "evidence_based_sequence"
     assert "not a demonstrated capability dependency" in transition["reason"]
+
+
+
+def test_candidate_scoring_prefers_stronger_qualified_behavioral_evidence():
+    discoverer = WorkflowDiscoverer()
+    engine = RampCandidateEngine()
+    surfaces = [
+        surface("direct/entry.go"),
+        surface("direct/service.go"),
+        surface("derived/entry.go"),
+        surface("derived/service.go"),
+    ]
+    evidence = [
+        relation("direct/entry.go", "direct/service.go", strength="direct"),
+        relation("derived/entry.go", "derived/service.go", strength="derived"),
+    ]
+
+    workflows = discoverer.discover(surfaces, evidence, "software-engineer")
+    candidates = {
+        item.implementation_refs[0].split("/")[0]: engine.from_workflow(item)
+        for item in workflows
+    }
+
+    direct = candidates["direct"]
+    derived = candidates["derived"]
+    assert direct.evidence_strength == 1.0
+    assert derived.evidence_strength == 0.8
+    assert direct.score_breakdown["evidence_strength"] == 20.0
+    assert derived.score_breakdown["evidence_strength"] == 16.0
+    assert direct.score > derived.score
