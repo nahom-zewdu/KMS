@@ -615,6 +615,22 @@ class RampPlanner:
     ) -> Dict[str, Any]:
         """Serialize candidates with source paths and repository identity intact."""
         step_id = str(uuid.uuid5(uuid.NAMESPACE_URL, f"ramp-v2:{company_id}:{role}:{candidate.candidate_id}"))
+        def source_url(
+            file_path: str,
+            revision: Optional[str] = None,
+            line: Optional[int] = None,
+        ) -> Optional[str]:
+            surface = surfaces_by_path.get(file_path)
+            if not surface:
+                return None
+            repository = surface.metadata.get("repository_full_name")
+            ref = revision or surface.metadata.get("repository_default_branch") or "HEAD"
+            if not repository:
+                return None
+            encoded_path = "/".join(quote(part, safe="") for part in file_path.split("/"))
+            url = f"https://github.com/{repository}/blob/{quote(str(ref), safe='/')}/{encoded_path}"
+            return f"{url}#L{line}" if isinstance(line, int) and line > 0 else url
+
         evidence = []
         for ref in candidate.evidence_refs:
             item = evidence_by_ref.get(ref)
@@ -739,22 +755,6 @@ class RampPlanner:
             if surface.metadata.get("repository_default_branch")
         }
         repository_branch = next(iter(repository_branches)) if len(repository_branches) == 1 else "HEAD"
-
-        def source_url(
-            file_path: str,
-            revision: Optional[str] = None,
-            line: Optional[int] = None,
-        ) -> Optional[str]:
-            surface = surfaces_by_path.get(file_path)
-            if not surface:
-                return None
-            repository = surface.metadata.get("repository_full_name")
-            ref = revision or surface.metadata.get("repository_default_branch") or "HEAD"
-            if not repository:
-                return None
-            encoded_path = "/".join(quote(part, safe="") for part in file_path.split("/"))
-            url = f"https://github.com/{repository}/blob/{quote(str(ref), safe='/')}/{encoded_path}"
-            return f"{url}#L{line}" if isinstance(line, int) and line > 0 else url
 
         return {
             "id": step_id,
