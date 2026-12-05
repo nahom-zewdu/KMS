@@ -8,6 +8,7 @@ planner can evolve independently of the API and frontend.
 from __future__ import annotations
 
 import logging
+import re
 import uuid
 from datetime import datetime, timezone
 from urllib.parse import quote
@@ -342,7 +343,8 @@ class RampPlanner:
         role_tokens = self._role_tokens(role)
         relevant = [
             surface for surface in surfaces
-            if any(token in surface.path.lower() or token in (surface.module_path or "").lower() for token in role_tokens)
+            if self._contains_role_token(surface.path, role_tokens)
+            or self._contains_role_token(surface.module_path or "", role_tokens)
         ]
         relevant = sorted(relevant, key=lambda item: (-item.importance, item.path))
         if not relevant:
@@ -567,7 +569,7 @@ class RampPlanner:
                 continue
             refs = [str(issue["ref"]), *paths]
             role_relevant = any(
-                any(token in path.lower() for token in role_tokens) for path in paths
+                self._contains_role_token(path, role_tokens) for path in paths
             )
             candidate = RampCandidate(
                 candidate_id=f"contribution:{issue['repository_id']}:{issue['number']}",
@@ -958,6 +960,17 @@ class RampPlanner:
     def _normalize_role(role: str) -> str:
         """Normalize role labels for stable candidate IDs and persistence."""
         return (role or "software-engineer").strip().lower().replace(" ", "-")
+
+    @staticmethod
+    def _contains_role_token(value: str, role_tokens: List[str]) -> bool:
+        """Match role vocabulary as path/name tokens, never arbitrary substrings."""
+        parts = set(re.findall(r"[a-z0-9]+", (value or "").lower()))
+        return any(
+            token in parts
+            or token + "s" in parts
+            or (token.endswith("y") and token[:-1] + "ies" in parts)
+            for token in role_tokens
+        )
 
     @staticmethod
     def _role_tokens(role: str) -> List[str]:
