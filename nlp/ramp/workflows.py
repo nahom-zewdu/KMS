@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from collections import defaultdict
 import re
+from collections import defaultdict
 from typing import Dict, List, Sequence, Tuple
 
 from .models import Evidence, ImplementationSurface, WorkflowCandidate
@@ -239,7 +239,7 @@ class WorkflowDiscoverer:
             return {}
         match = re.match(
             r"^(?P<method>GET|POST|PUT|PATCH|DELETE|OPTIONS|HEAD) "
-            r"(?P<route>\\S+) is registered to (?P<handler>[^,]+), "
+            r"(?P<route>\S+) is registered to (?P<handler>[^,]+), "
             r"which directly calls (?P<operation>.+)$",
             detail,
         )
