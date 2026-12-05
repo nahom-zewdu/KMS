@@ -1264,6 +1264,39 @@ def test_synthetic_frontend_ramp_prioritizes_frontend_surfaces_over_backend_path
     assert "internal/payments/service.go" not in paths
 
 
+def test_generation_excludes_paths_ambiguous_across_repositories():
+    planner = planner_with_evidence([
+        surface("api/server.go", importance=0.95),
+        ImplementationSurface(
+            ref="repo-2:api/server.go",
+            path="api/server.go",
+            repository_id="repo-2",
+            module_path="api",
+            language="Go",
+            importance=0.9,
+            last_author="bob",
+            metadata={"repository_full_name": "org/other"},
+        ),
+        surface("docs/README.md", importance=0.5),
+    ])
+    planner.store.save_plan = Mock()
+
+    plan = planner.generate("backend-engineer", "company-1")
+
+    assert plan["meta"]["implementation_surfaces"] == 3
+    assert plan["meta"]["ambiguous_surface_paths_excluded"] == 1
+    assert all(
+        file["path"] != "api/server.go"
+        for step in plan["steps"]
+        for file in step["target"]["files"]
+    )
+    assert all(
+        evidence.get("file_path") != "api/server.go"
+        for step in plan["steps"]
+        for evidence in step["evidence"]
+    )
+
+
 def test_synthetic_generic_engineer_ramp_does_not_assume_backend_responsibility():
     planner = planner_with_evidence([
         surface("api/handlers/checkout.go", 0.95),
