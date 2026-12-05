@@ -532,7 +532,7 @@ class RampPlanner:
             workflow_value=0.8,
             actionability=0.9,
             verification_strength=0.85,
-            help_available=0.3,
+            help_available=0.0,
             risk="low",
             company_scoped=True,
             concrete_action=(
@@ -622,7 +622,7 @@ class RampPlanner:
             workflow_value=0.65,
             actionability=0.9,
             verification_strength=0.9,
-            help_available=0.25,
+            help_available=0.0,
             risk="low",
             company_scoped=True,
             concrete_action=(
@@ -689,7 +689,7 @@ class RampPlanner:
                 workflow_value=0.75,
                 actionability=0.9,
                 verification_strength=0.85,
-                help_available=0.9,
+                help_available=0.0,
                 risk="low",
                 company_scoped=True,
                 concrete_action=(
