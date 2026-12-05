@@ -195,7 +195,12 @@ def test_composed_route_operation_requires_matching_call_provenance():
         strength="derived",
     )
 
-    assert discoverer.discover(surfaces, [malformed], "backend-engineer") == []
+    workflows = discoverer.discover(surfaces, [malformed], "backend-engineer")
+
+    assert len(workflows) == 1
+    assert workflows[0].name == "route-to-handler path"
+    assert "api/handler.go" in workflows[0].implementation_refs
+    assert "route-to-operation" not in workflows[0].objective
 
 
 def test_behavioral_relation_without_provenance_is_rejected():
@@ -848,9 +853,20 @@ def test_workflow_step_title_uses_observed_workflow_label():
 )
 def test_workflow_label_uses_qualified_behavioral_boundary(relation_type, expected_label):
     planner = RampPlanner(Mock())
+    observed = relation(
+        "api/routes/orders.go",
+        "api/handlers/orders.go",
+        relation_type=relation_type,
+    )
+    if relation_type == "ROUTE_HANDLER_OPERATION":
+        observed.metadata["provenance"].update({
+            "call_source_file": "api/handlers/orders.go",
+            "call_line": 24,
+            "call_observation": "direct",
+        })
     workflow = planner.workflows.discover(
         [surface("api/routes/orders.go"), surface("api/handlers/orders.go")],
-        [relation("api/routes/orders.go", "api/handlers/orders.go", relation_type=relation_type)],
+        [observed],
         "backend-engineer",
     )[0]
 
