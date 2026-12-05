@@ -1321,3 +1321,36 @@ def test_synthetic_generic_engineer_ramp_does_not_assume_backend_responsibility(
     )
     assert "backend" not in plan["steps"][0]["learning"]["context"].lower()
 
+
+
+
+def test_generic_role_workflow_rationale_does_not_require_role_surface():
+    planner = planner_with_evidence([
+        surface("core/entry.go", importance=0.9),
+        surface("core/service.go", importance=0.8),
+    ])
+    planner.evidence.evidence_for_surface = Mock(
+        side_effect=lambda item: Evidence(
+            ref=item.path,
+            source="codebase_files",
+            kind="implementation_surface",
+            strength="direct",
+            detail=f"Indexed surface: {item.path}",
+            repository_id=item.repository_id,
+        )
+    )
+    planner.evidence.implementation_relationships = Mock(return_value=[
+        relation("core/entry.go", "core/service.go", strength="derived")
+    ])
+    planner.store.save_plan = Mock()
+
+    plan = planner.generate("software-engineer", "company-1")
+
+    workflow = next(
+        step for step in plan["steps"]
+        if step["machine"]["candidate_type"] == "workflow-learning"
+    )
+    assert "role surface" not in workflow["learning"]["why_now"].lower()
+    assert "qualified behavioral relationship evidence" in (
+        workflow["learning"]["why_now"].lower()
+    )
