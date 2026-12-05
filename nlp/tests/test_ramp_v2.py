@@ -719,6 +719,97 @@ def test_workflow_label_uses_qualified_behavioral_boundary(relation_type, expect
         "separating verified relationships from unknown control or data flow."
     )
 
+def test_route_operation_workflow_uses_source_detail_and_both_provenance_locations():
+    planner = RampPlanner(Mock())
+    observed = relation(
+        "api/handlers/routes.go",
+        "api/handlers/github.go",
+        relation_type="ROUTE_HANDLER_OPERATION",
+    )
+    observed = Evidence(
+        **{
+            **observed.__dict__,
+            "detail": (
+                "POST /github is registered to GitHubHandler.HandleGitHubWebhook, "
+                "which directly calls githubIngest.IngestGitHubEvent"
+            ),
+            "metadata": {
+                **observed.metadata,
+                "provenance": {
+                    **observed.metadata["provenance"],
+                    "source_file": "api/handlers/routes.go",
+                    "line": 42,
+                    "observation": "derived",
+                    "call_source_file": "api/handlers/github.go",
+                    "call_line": 87,
+                    "call_observation": "direct",
+                    "limitations": [
+                        "regex-based Go/Gin source extraction; not a Go AST or call-graph analysis",
+                        "does not resolve interface implementations or runtime dispatch",
+                        "does not establish that conditional calls execute for every request",
+                        "does not establish downstream behavior beyond the direct call site",
+                    ],
+                },
+            },
+        }
+    )
+
+    workflow = planner.workflows.discover(
+        [surface("api/handlers/routes.go"), surface("api/handlers/github.go")],
+        [observed],
+        "software-engineer",
+    )[0]
+    candidate = planner.engine.from_workflow(workflow)
+    learning = planner._learning_contract(candidate)
+
+    assert planner._title(candidate) == (
+        "Trace POST /github to githubIngest.IngestGitHubEvent"
+    )
+    assert "GitHubHandler.HandleGitHubWebhook" in learning["outcome"]
+    assert "api/handlers/routes.go:42" in candidate.concrete_action
+    assert "api/handlers/github.go:87" in candidate.concrete_action
+    assert "api/handlers/routes.go:42" in candidate.verification_method
+    assert "api/handlers/github.go:87" in candidate.verification_method
+    assert "runtime dispatch" in candidate.verification_method
+    assert "conditional execution" in candidate.verification_method
+    assert "downstream behavior beyond the direct call site" in learning["context"]
+    assert candidate.metadata["signals"][0]["provenance"]["call_line"] == 87
+
+
+def test_route_operation_workflow_falls_back_when_provenance_is_incomplete():
+    planner = RampPlanner(Mock())
+    observed = relation(
+        "api/routes.go",
+        "api/handlers.go",
+        relation_type="ROUTE_HANDLER_OPERATION",
+    )
+    observed = Evidence(
+        **{
+            **observed.__dict__,
+            "detail": "POST /github is registered to Handler.Handle, which directly calls ingest.Run",
+            "metadata": {
+                **observed.metadata,
+                "provenance": {
+                    **observed.metadata["provenance"],
+                    "source_file": "api/routes.go",
+                    "line": 12,
+                },
+            },
+        }
+    )
+
+    workflow = planner.workflows.discover(
+        [surface("api/routes.go"), surface("api/handlers.go")],
+        [observed],
+        "software-engineer",
+    )[0]
+    candidate = planner.engine.from_workflow(workflow)
+
+    assert planner._title(candidate) == "Trace the observed route-to-handler operation path"
+    assert candidate.objective.startswith("Trace the observed route-to-handler operation path")
+    assert "api/routes.go:12" not in candidate.concrete_action
+
+
 def test_ownership_signals_generate_maintainer_discovery_without_claiming_owners():
     planner = planner_with_evidence([
         surface("api/server.go", importance=0.9),
