@@ -120,6 +120,30 @@ def test_workflow_is_derived_from_connected_implementation_evidence():
             "repository/redis_stream.go",
         ]
 
+def test_workflow_confidence_uses_weakest_relationship_in_path():
+    discoverer = WorkflowDiscoverer()
+    surfaces = [
+        surface("api/entry.go"),
+        surface("api/service.go"),
+        surface("api/store.go"),
+    ]
+    evidence = [
+        relation("api/entry.go", "api/service.go", strength="direct"),
+        relation("api/service.go", "api/store.go", strength="derived"),
+    ]
+
+    workflows = discoverer.discover(surfaces, evidence, "backend-engineer")
+
+    assert len(workflows) == 1
+    assert workflows[0].implementation_refs == [
+        "api/entry.go",
+        "api/service.go",
+        "api/store.go",
+    ]
+    assert workflows[0].confidence == "derived"
+    assert workflows[0].verification_strength == 0.83
+
+
 def test_weak_relationships_do_not_create_workflow_candidates():
     discoverer = WorkflowDiscoverer()
     surfaces = [surface("api/a.go"), surface("api/b.go")]
