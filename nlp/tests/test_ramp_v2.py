@@ -185,6 +185,19 @@ def test_structural_import_edges_never_create_workflow_candidates():
     assert discoverer.discover(surfaces, evidence, "backend-engineer") == []
 
 
+def test_composed_route_operation_requires_matching_call_provenance():
+    discoverer = WorkflowDiscoverer()
+    surfaces = [surface("api/routes.go"), surface("api/handler.go")]
+    malformed = relation(
+        "api/routes.go",
+        "api/handler.go",
+        relation_type="ROUTE_HANDLER_OPERATION",
+        strength="derived",
+    )
+
+    assert discoverer.discover(surfaces, [malformed], "backend-engineer") == []
+
+
 def test_behavioral_relation_without_provenance_is_rejected():
     discoverer = WorkflowDiscoverer()
     surfaces = [surface("api/a.go"), surface("api/b.go")]
