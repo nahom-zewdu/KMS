@@ -755,8 +755,24 @@ def test_route_operation_workflow_uses_source_detail_and_both_provenance_locatio
     )
 
     surfaces = [
-        surface("api/handlers/routes.go"),
-        surface("api/handlers/github.go"),
+        ImplementationSurface(
+            **{
+                **surface("api/handlers/routes.go").__dict__,
+                "metadata": {
+                    "repository_full_name": "org/repo",
+                    "repository_default_branch": "main",
+                },
+            }
+        ),
+        ImplementationSurface(
+            **{
+                **surface("api/handlers/github.go").__dict__,
+                "metadata": {
+                    "repository_full_name": "org/repo",
+                    "repository_default_branch": "main",
+                },
+            }
+        ),
     ]
     workflow = planner.workflows.discover(
         surfaces,
@@ -793,6 +809,13 @@ def test_route_operation_workflow_uses_source_detail_and_both_provenance_locatio
     assert "api/handlers/github.go:87" in serialized["done_when"]
     assert "runtime dispatch" in serialized["learning"]["context"]
     assert serialized["evidence"][0]["detail"] == observed.detail
+    assert serialized["evidence"][0]["provenance"]["source_revision"] == "a" * 40
+    assert serialized["evidence"][0]["source_url"] == (
+        f"https://github.com/org/repo/blob/{'a' * 40}/api/handlers/routes.go#L42"
+    )
+    assert serialized["evidence"][0]["related_source_url"] == (
+        f"https://github.com/org/repo/blob/{'a' * 40}/api/handlers/github.go#L87"
+    )
 
 
 def test_route_operation_workflow_falls_back_when_provenance_is_incomplete():
