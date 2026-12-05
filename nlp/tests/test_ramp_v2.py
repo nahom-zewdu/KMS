@@ -1505,3 +1505,29 @@ def test_candidate_scoring_prefers_stronger_qualified_behavioral_evidence():
     assert direct.score_breakdown["evidence_strength"] == 20.0
     assert derived.score_breakdown["evidence_strength"] == 16.0
     assert direct.score > derived.score
+
+
+@pytest.mark.parametrize(
+    ("strength", "expected_label"),
+    [("direct", "direct"), ("derived", "derived")],
+)
+def test_serialized_workflow_context_discloses_relationship_confidence(strength, expected_label):
+    planner = planner_with_evidence([
+        surface("core/entry.go", importance=0.9),
+        surface("core/service.go", importance=0.8),
+    ])
+    planner.evidence.implementation_relationships = Mock(return_value=[
+        relation("core/entry.go", "core/service.go", strength=strength)
+    ])
+    planner.store.save_plan = Mock()
+
+    plan = planner.generate("software-engineer", "company-1")
+    workflow = next(
+        step for step in plan["steps"]
+        if step["machine"]["candidate_type"] == "workflow-learning"
+    )
+
+    context = workflow["learning"]["context"].lower()
+    assert f"relationship evidence confidence: {expected_label}" in context
+    assert "not runtime execution" in context
+    assert "verify each boundary in current source" in context
