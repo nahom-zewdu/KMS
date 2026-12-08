@@ -21,6 +21,7 @@ load_dotenv(os.path.join(os.path.dirname(__file__), ".env"))
 from codebase.baseline import CodebaseBaselineSync
 from playbooks.generator import PlaybookGenerator
 from ramp.generator_v2 import RampPlanner
+from ramp.evidence import RampEvidenceStore
 from ramp.work_sessions import WorkSessionStore
 from utils.supabase import init_supabase
 from visualizer.service import VisualizerService
@@ -423,22 +424,63 @@ async def create_ramp_work_session(
         repository_response = (
             get_supabase_client()
             .table("repositories")
-            .select("id, full_name")
+            .select("id, full_name, active_snapshot_id, baseline_status")
             .eq("company_id", company_id)
             .eq("full_name", normalized_task["repository"])
             .limit(1)
             .execute()
         )
-        if not (getattr(repository_response, "data", []) or []):
+        repositories = getattr(repository_response, "data", []) or []
+        if not repositories:
             raise HTTPException(
                 status_code=403,
                 detail="Repository is not connected to this company",
             )
+        repository = repositories[0]
+        if repository.get("baseline_status") != "ready" and not repository.get("active_snapshot_id"):
+            raise HTTPException(
+                status_code=409,
+                detail="Repository indexing must finish before starting a work session",
+            )
+
+        verified_issue = None
+        if normalized_task.get("issue_number") is not None:
+            issue, verification_status = RampEvidenceStore._live_issue_snapshot(
+                normalized_task["repository"],
+                str(normalized_task["issue_number"]),
+            )
+            if verification_status == "not_found":
+                raise HTTPException(status_code=404, detail="GitHub issue was not found")
+            if verification_status != "verified" or issue is None:
+                raise HTTPException(
+                    status_code=503,
+                    detail="GitHub issue could not be verified. Try again or start with a task description.",
+                )
+            if str(issue.get("state") or "").lower() != "open":
+                raise HTTPException(status_code=409, detail="Only open GitHub issues can start a work session")
+            normalized_task["title"] = str(issue.get("title") or "").strip()
+            normalized_task["description"] = str(issue.get("body") or "").strip() or normalized_task["title"]
+            normalized_task["source_url"] = str(issue.get("html_url") or "").strip()
+            verified_issue = {
+                "verified_at": issue.get("_verified_at"),
+                "state": issue.get("state"),
+                "labels": [
+                    label.get("name", "")
+                    for label in issue.get("labels", [])
+                    if isinstance(label, dict)
+                ],
+                "assignee": (
+                    issue.get("assignee", {}).get("login")
+                    if isinstance(issue.get("assignee"), dict)
+                    else None
+                ),
+            }
 
         session = ramp_work_sessions.create(
             company_id=company_id,
             user_id=identity["user_id"],
             task=normalized_task,
+            verified_issue=verified_issue,
         )
         return JSONResponse({"success": True, "session": session}, status_code=201)
     except ValueError as exc:
