@@ -419,6 +419,12 @@ async def create_ramp_work_session(
         )
         require_company_membership(identity["user_id"], company_id)
         task = payload.get("task")
+        if isinstance(task, dict) and task.get("issue_number") is not None:
+            task = {
+                **task,
+                "title": task.get("title") or f"GitHub issue #{task.get('issue_number')}",
+                "description": task.get("description") or "Description will be imported from the verified GitHub issue.",
+            }
         normalized_task = WorkSessionStore.validate_task(task)
 
         repository_response = (
