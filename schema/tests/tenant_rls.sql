@@ -123,6 +123,7 @@ INSERT INTO public.raw_data (id, company_id, source, content, record_id) VALUES
 
 \ir ../migrations/20261031_tenant_access_policies.sql
 \ir ../migrations/20261031_tenant_access_policies.sql
+\ir ../../supabase/migrations/20261208100000_create_ramp_work_sessions.sql
 \ir ../graph_traverser_rpc.sql
 \ir ../../supabase/migrations/20261114095928_add_repository_file_reconciliation_rpc.sql
 \ir ../../supabase/migrations/20261114101649_add_implementation_edge_replacement_rpc.sql
@@ -189,6 +190,45 @@ BEGIN
   END IF;
   IF NOT has_function_privilege('service_role','public.requeue_ingestion_outbox(uuid)','EXECUTE') THEN
     RAISE EXCEPTION 'service_role cannot execute outbox replay RPC';
+  END IF;
+END $krt$;
+
+INSERT INTO public.ramp_work_sessions (
+  id, company_id, created_by, task
+) VALUES (
+  '81000000-0000-0000-0000-000000000001',
+  'company-a',
+  auth.uid()::text,
+  '{"title":"Test task","description":"Tenant isolation test","repository":"org/repo-a"}'
+);
+DO $krt$
+DECLARE row_count integer;
+BEGIN
+  SELECT count(*) INTO row_count FROM public.ramp_work_sessions;
+  IF row_count <> 1 THEN
+    RAISE EXCEPTION 'session creator should read own session: expected 1 got %', row_count;
+  END IF;
+  BEGIN
+    INSERT INTO public.ramp_work_sessions (
+      id, company_id, created_by, task
+    ) VALUES (
+      '81000000-0000-0000-0000-000000000002',
+      'company-b',
+      auth.uid()::text,
+      '{"title":"Cross-tenant","description":"Must be rejected","repository":"org/repo-b"}'
+    );
+    RAISE EXCEPTION 'cross-company work session insert unexpectedly succeeded';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+END $krt$;
+
+SET request.jwt.claim.sub = '00000000-0000-0000-0000-000000000002';
+DO $krt$
+DECLARE row_count integer;
+BEGIN
+  SELECT count(*) INTO row_count FROM public.ramp_work_sessions;
+  IF row_count <> 0 THEN
+    RAISE EXCEPTION 'another company member read a different engineer session: expected 0 got %', row_count;
   END IF;
 END $krt$;
 RESET ROLE;
