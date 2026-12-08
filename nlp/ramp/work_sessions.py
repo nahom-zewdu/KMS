@@ -71,7 +71,8 @@ class WorkSessionStore:
         }
 
     def create(
-        self, *, company_id: str, user_id: str, task: dict[str, Any]
+        self, *, company_id: str, user_id: str, task: dict[str, Any],
+        verified_issue: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         company = (company_id or "").strip()
         user = (user_id or "").strip()
@@ -80,6 +81,16 @@ class WorkSessionStore:
         if not user:
             raise ValueError("user_id is required")
         normalized_task = self.validate_task(task)
+        if verified_issue:
+            normalized_task["source_verification"] = {
+                "status": "verified",
+                "verified_at": str(verified_issue.get("verified_at") or ""),
+                "issue_state": str(verified_issue.get("state") or ""),
+                "labels": [str(label) for label in verified_issue.get("labels", []) if isinstance(label, str)],
+                "assignee": str(verified_issue.get("assignee") or "") or None,
+            }
+        else:
+            normalized_task["source_verification"] = {"status": "user_supplied"}
         now = datetime.now(timezone.utc).isoformat()
         record = {
             "id": str(uuid.uuid4()),
