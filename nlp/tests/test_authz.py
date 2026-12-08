@@ -501,3 +501,148 @@ def test_ramp_generation_allows_manager_and_admin(monkeypatch, membership_role):
         "employee_name": "New Engineer",
         "polish_why": True,
     }
+
+
+class WorkSessionQuery:
+    def __init__(self, database, table):
+        self.database = database
+        self.table_name = table
+        self.filters = {}
+
+    def select(self, *_args, **_kwargs):
+        return self
+
+    def eq(self, field, value):
+        self.filters[field] = value
+        return self
+
+    def limit(self, *_args, **_kwargs):
+        return self
+
+    def execute(self):
+        rows = self.database.rows.get(self.table_name, [])
+        rows = [
+            row for row in rows
+            if all(row.get(field) == value for field, value in self.filters.items())
+        ]
+        return FakeResponse(rows)
+
+
+class WorkSessionSupabase:
+    def __init__(self, memberships, repositories):
+        self.rows = {
+            "company_members": memberships,
+            "repositories": repositories,
+        }
+
+    def table(self, name):
+        return WorkSessionQuery(self, name)
+
+
+def test_create_work_session_requires_connected_company_repository(monkeypatch):
+    configure_user_jwks(monkeypatch)
+    monkeypatch.setattr(
+        api,
+        "supabase",
+        WorkSessionSupabase(
+            [{"company_id": "company-a", "user_id": "user-123", "role": "member"}],
+            [],
+        ),
+    )
+    calls = []
+
+    class FakeSessions:
+        def create(self, **kwargs):
+            calls.append(kwargs)
+            return {"id": "session-1", **kwargs}
+
+    monkeypatch.setattr(api, "ramp_work_sessions", FakeSessions())
+    response = TestClient(api.app).post(
+        "/ramp-work-sessions",
+        json={
+            "task": {
+                "title": "Fix retries",
+                "description": "Avoid duplicate payment attempts.",
+                "repository": "acme/payments",
+                "issue_number": 42,
+            }
+        },
+        headers={
+            "Authorization": f"Bearer {make_user_token()}",
+            "X-Company-Id": "company-a",
+        },
+    )
+
+    assert response.status_code == 403
+    assert calls == []
+
+
+def test_create_work_session_persists_only_after_membership_and_repository_checks(monkeypatch):
+    configure_user_jwks(monkeypatch)
+    monkeypatch.setattr(
+        api,
+        "supabase",
+        WorkSessionSupabase(
+            [{"company_id": "company-a", "user_id": "user-123", "role": "member"}],
+            [{"company_id": "company-a", "full_name": "acme/payments"}],
+        ),
+    )
+    calls = []
+
+    class FakeSessions:
+        def create(self, **kwargs):
+            calls.append(kwargs)
+            return {"id": "session-1", **kwargs}
+
+    monkeypatch.setattr(api, "ramp_work_sessions", FakeSessions())
+    response = TestClient(api.app).post(
+        "/ramp-work-sessions",
+        json={
+            "task": {
+                "title": "Fix retries",
+                "description": "Avoid duplicate payment attempts.",
+                "repository": "acme/payments",
+                "issue_number": 42,
+            }
+        },
+        headers={
+            "Authorization": f"Bearer {make_user_token()}",
+            "X-Company-Id": "company-a",
+        },
+    )
+
+    assert response.status_code == 201
+    assert response.json()["session"]["company_id"] == "company-a"
+    assert calls[0]["user_id"] == "user-123"
+    assert calls[0]["task"]["repository"] == "acme/payments"
+
+
+def test_get_work_session_returns_only_creator_owned_session(monkeypatch):
+    configure_user_jwks(monkeypatch)
+    monkeypatch.setattr(
+        api,
+        "supabase",
+        WorkSessionSupabase(
+            [{"company_id": "company-a", "user_id": "user-123", "role": "member"}],
+            [],
+        ),
+    )
+    calls = []
+
+    class FakeSessions:
+        def get(self, **kwargs):
+            calls.append(kwargs)
+            return None
+
+    monkeypatch.setattr(api, "ramp_work_sessions", FakeSessions())
+    response = TestClient(api.app).get(
+        "/ramp-work-sessions/session-1?company_id=company-a",
+        headers={"Authorization": f"Bearer {make_user_token()}"},
+    )
+
+    assert response.status_code == 404
+    assert calls == [{
+        "session_id": "session-1",
+        "company_id": "company-a",
+        "user_id": "user-123",
+    }]
