@@ -21,6 +21,7 @@ load_dotenv(os.path.join(os.path.dirname(__file__), ".env"))
 from codebase.baseline import CodebaseBaselineSync
 from playbooks.generator import PlaybookGenerator
 from ramp.generator_v2 import RampPlanner
+from ramp.work_sessions import WorkSessionStore
 from utils.supabase import init_supabase
 from visualizer.service import VisualizerService
 
@@ -324,6 +325,7 @@ def require_company_membership(user_id: str | None, company_id: str | None, *, r
 
 
 ramp_generator = RampPlanner(get_supabase_client())
+ramp_work_sessions = WorkSessionStore(get_supabase_client())
 generator = PlaybookGenerator(get_supabase_client())
 
 app.add_middleware(
@@ -399,6 +401,85 @@ async def get_ramp(
             {"success": False, "error": "Ramp could not be loaded. Please try again."},
             status_code=500,
         )
+
+
+@app.post("/ramp-work-sessions")
+async def create_ramp_work_session(
+    payload: dict,
+    authorization: str | None = Header(default=None, alias="Authorization"),
+    legacy_user_id: str | None = Header(default=None, alias="X-User-Id"),
+    company_id_header: str | None = Header(default=None, alias="X-Company-Id"),
+):
+    """Start a work session from a concrete task in a company-connected repository."""
+    try:
+        identity = require_authenticated_identity(authorization, legacy_user_id=legacy_user_id)
+        company_id = require_company_id(
+            company_id_header or payload.get("company_id"), "company_id"
+        )
+        require_company_membership(identity["user_id"], company_id)
+        task = payload.get("task")
+        normalized_task = WorkSessionStore.validate_task(task)
+
+        repository_response = (
+            get_supabase_client()
+            .table("repositories")
+            .select("id, full_name")
+            .eq("company_id", company_id)
+            .eq("full_name", normalized_task["repository"])
+            .limit(1)
+            .execute()
+        )
+        if not (getattr(repository_response, "data", []) or []):
+            raise HTTPException(
+                status_code=403,
+                detail="Repository is not connected to this company",
+            )
+
+        session = ramp_work_sessions.create(
+            company_id=company_id,
+            user_id=identity["user_id"],
+            task=normalized_task,
+        )
+        return JSONResponse({"success": True, "session": session}, status_code=201)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except HTTPException:
+        raise
+    except Exception:
+        logging.exception("Ramp work session creation failed")
+        raise HTTPException(status_code=500, detail="Work session could not be created")
+
+
+@app.get("/ramp-work-sessions/{session_id}")
+async def get_ramp_work_session(
+    session_id: str,
+    company_id: str | None = None,
+    authorization: str | None = Header(default=None, alias="Authorization"),
+    legacy_user_id: str | None = Header(default=None, alias="X-User-Id"),
+    company_id_header: str | None = Header(default=None, alias="X-Company-Id"),
+):
+    """Fetch only the authenticated engineer's company-scoped work session."""
+    effective_company_id = require_company_id(
+        company_id_header or company_id, "company_id"
+    )
+    try:
+        identity = require_authenticated_identity(
+            authorization, legacy_user_id=legacy_user_id
+        )
+        require_company_membership(identity["user_id"], effective_company_id)
+        session = ramp_work_sessions.get(
+            session_id=session_id,
+            company_id=effective_company_id,
+            user_id=identity["user_id"],
+        )
+        if not session:
+            raise HTTPException(status_code=404, detail="Work session not found")
+        return JSONResponse({"success": True, "session": session})
+    except HTTPException:
+        raise
+    except Exception:
+        logging.exception("Ramp work session retrieval failed")
+        raise HTTPException(status_code=500, detail="Work session could not be loaded")
 
 
 @app.patch("/ramp-plans/{plan_id}/steps/{step_id}/progress")
