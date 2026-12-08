@@ -136,3 +136,37 @@ def test_get_scopes_by_session_company_and_creator():
         company_id="company-a",
         user_id="engineer-b",
     ) is None
+
+
+def test_create_marks_unverified_user_supplied_task_explicitly():
+    database = Database()
+    session = WorkSessionStore(database).create(
+        company_id="company-a",
+        user_id="engineer-a",
+        task=valid_task(),
+    )
+
+    assert session["task"]["source_verification"] == {"status": "user_supplied"}
+
+
+def test_create_records_server_verified_issue_metadata():
+    database = Database()
+    session = WorkSessionStore(database).create(
+        company_id="company-a",
+        user_id="engineer-a",
+        task=valid_task(),
+        verified_issue={
+            "verified_at": "2026-12-08T00:00:00Z",
+            "state": "open",
+            "labels": ["bug", "help wanted"],
+            "assignee": "maintainer",
+        },
+    )
+
+    assert session["task"]["source_verification"] == {
+        "status": "verified",
+        "verified_at": "2026-12-08T00:00:00Z",
+        "issue_state": "open",
+        "labels": ["bug", "help wanted"],
+        "assignee": "maintainer",
+    }
