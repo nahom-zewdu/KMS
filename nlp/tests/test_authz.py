@@ -631,6 +631,9 @@ def test_create_work_session_persists_only_after_membership_and_repository_check
     assert response.json()["session"]["company_id"] == "company-a"
     assert calls[0]["user_id"] == "user-123"
     assert calls[0]["task"]["repository"] == "acme/payments"
+    assert calls[0]["task"]["title"] == "Fix duplicate payment retries"
+    assert calls[0]["task"]["source_url"] == "https://github.com/acme/payments/issues/42"
+    assert calls[0]["verified_issue"]["state"] == "open"
 
 
 def test_get_work_session_returns_only_creator_owned_session(monkeypatch):
