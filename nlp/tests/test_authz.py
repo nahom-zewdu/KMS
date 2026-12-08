@@ -580,11 +580,27 @@ def test_create_work_session_requires_connected_company_repository(monkeypatch):
 def test_create_work_session_persists_only_after_membership_and_repository_checks(monkeypatch):
     configure_user_jwks(monkeypatch)
     monkeypatch.setattr(
+        api.RampEvidenceStore,
+        "_live_issue_snapshot",
+        staticmethod(lambda _repo, _number: (
+            {
+                "title": "Fix duplicate payment retries",
+                "body": "Retries create duplicate attempts.",
+                "html_url": "https://github.com/acme/payments/issues/42",
+                "state": "open",
+                "labels": [{"name": "bug"}],
+                "assignee": None,
+                "_verified_at": "2026-12-08T00:00:00Z",
+            },
+            "verified",
+        )),
+    )
+    monkeypatch.setattr(
         api,
         "supabase",
         WorkSessionSupabase(
             [{"company_id": "company-a", "user_id": "user-123", "role": "member"}],
-            [{"company_id": "company-a", "full_name": "acme/payments"}],
+            [{"company_id": "company-a", "full_name": "acme/payments", "baseline_status": "ready"}],
         ),
     )
     calls = []
